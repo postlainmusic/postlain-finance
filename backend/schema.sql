@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS users(
+ id TEXT PRIMARY KEY, credential TEXT UNIQUE NOT NULL, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS households(
+ id TEXT PRIMARY KEY, a TEXT NOT NULL UNIQUE REFERENCES users(id),
+ b TEXT UNIQUE REFERENCES users(id), invite TEXT UNIQUE, expires INTEGER,
+ CHECK(a<>b)
+);
+CREATE TRIGGER IF NOT EXISTS one_family BEFORE INSERT ON households
+ WHEN EXISTS(SELECT 1 FROM households WHERE b=NEW.a)
+ BEGIN SELECT RAISE(ABORT,'already joined'); END;
+CREATE TABLE IF NOT EXISTS events(
+ household TEXT NOT NULL REFERENCES households(id), lane TEXT NOT NULL,
+ version INTEGER NOT NULL, actor TEXT NOT NULL REFERENCES users(id),
+ nonce TEXT NOT NULL, digest TEXT NOT NULL, payload TEXT NOT NULL, stamp INTEGER NOT NULL,
+ PRIMARY KEY(household,lane,version), UNIQUE(actor,nonce)
+);

@@ -1,0 +1,388 @@
+// All amounts are whole VND. Basis points and proportional amounts round down.
+const sum = xs => xs.reduce((a,b) => a+b,0)
+const pos = n => Math.max(n,0)
+const portion = (n,a,b) => Number(BigInt(n)*BigInt(a)/BigInt(b))
+const ratio = (n,d) => d ? Math.round(n/d*10000) : null
+const dateVN = () => new Date(Date.now()+7*3600000).toISOString().slice(0,10)
+const days = (a,b) => Math.round((Date.parse(b)-Date.parse(a))/86400000)
+function check(ok,status=400,code='invalid_input') {
+  if(!ok) throw Object.assign(new Error(code),{status})
+}
+function amount(n,min=0) {
+  check(Number.isSafeInteger(n) && n>=min && n<=1000000000000)
+  return n
+}
+function label(x,max=60) {
+  check(typeof x==='string' && x.trim() && x.length<=max)
+  return x.trim()
+}
+function date(x) {
+  check(typeof x==='string' && /^20\d\d-\d\d-\d\d$/.test(x) &&
+    Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10)===x)
+  return x
+}
+function payday(x,after) {
+  const d=new Date(x), day=d.getUTCDate()
+  for(let offset=1;offset<=1200;offset++){
+    const end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset+1,0))
+    end.setUTCDate(Math.min(day,end.getUTCDate()))
+    const next=end.toISOString().slice(0,10)
+    if(next>after) return next
+  }
+  check(false)
+}
+const later = (a,b)=>a>b?a:b
+const types=['bill','essential','debt','reserve','goal','investment','budget']
+// Build an editable proposal. Carry previous envelopes, advance due dates and
+// use observed discretionary spending to size the shared everyday envelope.
+function suggest(s) {
+  const {A,B}=s.pending
+  if(!A || !B) return null
+  const total=A.value+B.value,start=later(A.date,B.date)
+  const previous=active(s)
+  const items=(previous?.plan.items??[]).filter(i=>i.repeat!==false).map(i=>{
+    const {funded,...item}=i
+    if(item.due && item.due<start) item.due=payday(item.due,new Date(Date.parse(start)-86400000).toISOString().slice(0,10))
+    if(['goal','reserve','investment'].includes(item.type)) item.saved=Math.min(1e12,item.saved+funded)
+    return item
+  })
+  const needs=sum(items.filter(i=>['bill','essential','debt'].includes(i.type)).map(i=>i.value+i.extra))
+  const available=pos(total-needs)
+  const spent=previous?sum([...s.entries.values()].filter(t=>t.kind==='expense' &&
+    t.date>=previous.start && t.date<start && !items.some(i=>i.name===t.category && ['bill','essential','debt'].includes(i.type))).map(t=>t.value)):0
+  if(!items.some(i=>i.type==='budget') && items.length<99 && !items.some(i=>i.name==='Sinh hoạt chung'))
+    items.push({name:'Sinh hoạt chung',type:'budget',value:Math.min(1e12,Math.floor(available/2),spent||Math.floor(available/3))})
+  const unassigned=pos(available-sum(items.filter(i=>['budget','goal','investment'].includes(i.type)).map(i=>i.value)))
+  let reserve=items.find(i=>i.type==='reserve')
+  if(!reserve && items.length<100 && !items.some(i=>i.name==='Dự phòng')){
+    reserve={name:'Dự phòng',type:'reserve',saved:0,value:0,target:0}
+    items.push(reserve)
+  }
+  if(reserve){
+    reserve.target=reserve.target||Math.min(1e12,Math.max(needs*3,total))
+    reserve.value=Math.min(pos(reserve.target-reserve.saved),Math.floor(unassigned/(reserve.saved<needs?2:3)))
+  }
+  return plan({items},s.pending)
+}
+function plan(input,salaries) {
+  const A=salaries.A.value,B=salaries.B.value,total=A+B
+  check(Array.isArray(input.items) && input.items.length<=100)
+  const seen=new Set()
+  const items=input.items.map(x=>{
+    const name=label(x.name)
+    check(types.includes(x.type) && !seen.has(name))
+    seen.add(name)
+    const target=amount(x.target??0), saved=amount(x.saved??0)
+    const minimum=amount(x.value)
+    const extra=amount(x.extra??0)
+    check(!extra || x.type==='debt')
+    return {name,repeat:x.repeat!==false,type:x.type,value:minimum,extra,target,saved,
+      aprBps:amount(x.aprBps??0),due:x.due?date(x.due):null}
+  })
+  let left=total, gap=0
+  // Protect minimum payments first, then extra principal in APR order.
+  function take(n) {
+    const v=Math.min(left,n)
+    left-=v
+    return v
+  }
+  const ordered=items.sort((x,y)=>types.indexOf(x.type)-types.indexOf(y.type)||y.aprBps-x.aprBps)
+  for(const x of ordered.filter(x=>['bill','essential','debt'].includes(x.type))){
+    x.funded=take(x.value)
+    gap+=x.value-x.funded
+  }
+  for(const x of ordered.filter(x=>x.type==='debt')) x.funded+=take(x.extra)
+  for(const x of ordered.filter(x=>x.funded===undefined)){
+    const desired=x.target?Math.min(x.value,pos(x.target-x.saved)):x.value
+    x.funded=take(desired)
+  }
+  const shared=total-left
+  const mode=input.mode??'income'
+  let a
+  if(mode==='income') a=total?portion(shared,A,total):0
+  else if(mode==='equal') a=Math.floor(shared/2)
+  else if(mode==='fixed') a=amount(input.a)
+  else if(mode==='custom'){
+    check(amount(input.bps)<=10000)
+    a=portion(shared,input.bps,10000)
+  } else check(false)
+  if(mode==='equal') a=Math.min(A,Math.max(shared-B,a))
+  check(a<=A && a<=shared && shared-a<=B,422,'unaffordable_split')
+  return {items,mode,shared,gap,total,contribution:{A:a,B:shared-a},
+    personal:{A:A-a,B:B-shared+a}, approvals:[]}
+}
+function state() {
+  return {cycles:[],pending:{},draft:null,entries:new Map(),refs:new Set()}
+}
+const active=s=>s.cycles.at(-1)
+function apply(s,e) {
+  switch(e.op){
+    case 'salary': s.pending[e.by]=e.salary; s.draft=null; break
+    case 'plan': s.draft=e.plan; break
+    case 'approve':
+      s.draft.approvals.push(e.by)
+      if(s.draft.approvals.length===2){
+        const {A,B}=s.pending
+        const start=later(A.date,B.date)
+        if(active(s)) active(s).end=start
+        s.cycles.push({id:e.id,start,next:later(payday(A.date,start),payday(B.date,start)),
+          salaries:s.pending,plan:s.draft})
+        s.pending={}
+        s.draft=null
+      }
+      break
+    case 'delete': s.entries.delete(e.id); break
+    case 'put':
+      s.entries.set(e.id,e.entry)
+      if(e.entry.ref) s.refs.add(e.entry.ref)
+  }
+}
+export function reconcile(entries,row) {
+  return entries.filter(t=>t.kind===row.kind && t.value===row.value &&
+    Math.abs(days(t.date,row.date))<=1 && t.account===row.account).map(t=>t.id)
+}
+function command(s,x,by,id,personal,today) {
+  const op=x.op, current=active(s)
+  if(!personal && op==='salary'){
+    const d=date(x.date)
+    check(d<=today && (!current||d>current.start))
+    return {op,by,salary:{date:d,value:amount(x.value)}}
+  }
+  if(!personal && op==='plan'){
+    check(s.pending.A && s.pending.B,409,'waiting_income')
+    return {op,by,plan:x.items===undefined?suggest(s):plan(x,s.pending)}
+  }
+  if(!personal && op==='approve'){
+    check(s.draft && !s.draft.approvals.includes(by),409,'approval_conflict')
+    check(!s.draft.gap || x.acceptGap===true,422,'mandatory_shortfall')
+    return {op,by,id}
+  }
+  const old=x.id?s.entries.get(x.id):null
+  if(x.id) check(old && old.by===by,403,'forbidden')
+  if(op==='delete'){
+    check(old)
+    return {op,by,id:x.id}
+  }
+  check(op==='put' || op==='match')
+  const kind=x.kind,d=date(x.date)
+  check(['income','expense','transfer'].includes(kind) && d<=today)
+  const account=label(x.account??'Tiền mặt')
+  const to=kind==='transfer'?label(x.to):null
+  check(account!==to)
+  const source=x.source??old?.source??'MANUAL'
+  check(['MANUAL','BANK','MOMO','IMPORT'].includes(source))
+  const ref=source==='MANUAL'?null:source+':'+label(x.externalId,120)
+  const entry={id:old?.id??id,by,date:d,kind,value:amount(x.value,1),account,to,
+    category:label(x.category),note:x.note?label(x.note,240):'',source,ref}
+  if(op==='match') return {duplicate:s.refs.has(ref),matches:reconcile([...s.entries.values()],entry)}
+  if(old?.ref) check(ref===old.ref)
+  if(ref && old?.ref!==ref) {
+    check(!s.refs.has(ref),409,'duplicate_import')
+    check(x.confirm===true && (!old || reconcile([old],entry).length),422,'confirm_import')
+    check(old || x.distinct===true || !reconcile([...s.entries.values()],entry).length,409,'possible_match')
+  }
+  return {op,by,id:entry.id,entry}
+}
+
+function report(c,all,today,carry,history) {
+  const tx=all.filter(t=>t.date>=c.start && (!c.end || t.date<c.end))
+  const total=kind=>sum(tx.filter(t=>t.kind===kind).map(t=>t.value))
+  const elapsed=c.end?days(c.start,c.end):days(c.start,today)+1
+  const remaining=c.end?0:pos(days(today,c.next))
+  const income=c.plan.total+total('income'), spent=total('expense')
+  const balance=carry+c.plan.shared+total('income')-spent
+  const items=c.plan.items.map(x=>{
+    const used=sum(tx.filter(t=>t.kind==='expense' && t.category===x.name).map(t=>t.value))
+    const saving=['reserve','goal','investment'].includes(x.type)
+    const held=saving?x.funded:x.type==='budget'?0:pos(Math.max(x.value,x.funded)-used)
+    return {...x,used,held,variance:used-x.funded,
+      progressBps:x.target?ratio(x.saved,x.target):null}
+  })
+  const select=(types,key)=>sum(items.filter(x=>types.includes(x.type)).map(x=>x[key]))
+  const saved=select(['reserve','goal','investment'],'funded')
+  const fixed=select(['bill'],'value'), debt=select(['debt'],'value')
+  const needs=fixed+debt+select(['essential'],'value')
+  const reserve=select(['reserve'],'saved')
+  const free=balance-sum(items.map(i=>i.held))
+  const flexible=spent-sum(items.filter(x=>['bill','essential','debt'].includes(x.type))
+    .map(x=>Math.min(x.used,Math.max(x.value,x.funded))))
+  const burn=Math.ceil(flexible/elapsed)
+  const projected=free-burn*pos(remaining-1)
+  const runway=needs?Math.floor(reserve*10/needs)/10:null
+  const alerts=[]
+  function alert(level,code,message,impact=0) { alerts.push({level,code,message,impact}) }
+  if(free<0) alert('CRITICAL','gap','Thiếu tiền cho kế hoạch. Kiểm tra hóa đơn và giảm khoản tùy chọn.',-free)
+  if(projected<0 && free>=0) alert('WARNING','pace','Nếu giữ tốc độ chi này, cuối kỳ sẽ thiếu tiền.',-projected)
+  if(!c.end && !remaining) alert('WARNING','late','Đã tới ngày dự kiến. Xác nhận lương trước khi chia kỳ mới.')
+  if(runway!==null && runway<1) alert('NOTICE','reserve','Dự phòng chưa đủ một kỳ thiết yếu. Xem lại khoản tích lũy.',needs-reserve)
+  const expensive=items.find(i=>i.type==='debt' && i.aprBps>=1800)
+  if(expensive && free>0) alert('NOTICE','interest','Xem xét trả thêm khoản lãi cao sau khi kiểm tra phí trả trước và dự phòng.')
+  for(const i of items){
+    if(i.due && i.due<=today && i.held && ['bill','debt'].includes(i.type))
+      alert('WARNING','due','Kiểm tra khoản đến hạn · '+i.name,i.held)
+    if(i.type==='budget'){
+      const over=Math.ceil(i.used*(elapsed+pos(remaining-1))/elapsed)-i.funded
+      if(over>0) alert('WARNING','budget','Dự kiến vượt ngân sách · '+i.name,over)
+    }
+    if(i.target && i.saved>=i.target) alert('INFO','goal','Đã đạt mục tiêu · '+i.name)
+  }
+  const previous=history.at(-1)
+  if(previous && previous.flexibleBurnPerDay>0 && burn>previous.flexibleBurnPerDay*1.25)
+    alert('NOTICE','trend','Mức chi linh hoạt mỗi ngày tăng so với kỳ trước.',burn-previous.flexibleBurnPerDay)
+  const incomes=[...history.slice(-5).map(x=>x.income),income]
+  const stability=incomes.length<2?null:ratio(Math.min(...incomes),Math.max(...incomes))
+  const dimensions={
+    liquidity:free>=0,pace:projected>=0,runway:runway===null?null:runway>=1,
+    savings:income?saved>0 && free>=0:null,debt:income?debt*3<=income:null,
+    fixed:income?fixed*2<=income:null,stable:stability===null?null:stability>=8000,
+    goals:items.some(i=>i.type==='goal')?items.filter(i=>i.type==='goal').every(i=>i.funded>=i.value||i.saved+i.funded>=i.target && i.target>0):null
+  }
+  const measured=Object.values(dimensions).filter(v=>v!==null)
+  return {cycleId:c.id,elapsed,remaining,carry,income,spent,balance,free,items,
+    cashFlow:balance-carry,flexibleBurnPerDay:burn,projected,runwayCycles:runway,
+    plannedSavingsBps:ratio(saved,income),fixedBps:ratio(fixed,income),debtBps:ratio(debt,income),
+    stabilityBps:stability,safeToday:remaining?Math.floor(pos(free)/remaining):0,
+    safeWeek:remaining?portion(pos(free),Math.min(7,remaining),remaining):0,
+    health:{dimensions,score:Math.round(100*measured.filter(Boolean).length/measured.length)},
+    alerts}
+}
+function view(shared,privateState,by,today) {
+  const reports=[], entries=[...shared.entries.values()]
+  let carry=sum(entries.filter(t=>!shared.cycles.length || t.date<shared.cycles[0].start)
+    .map(t=>t.kind==='transfer'?0:t.kind==='income'?t.value:-t.value))
+  const opening=carry
+  for(const c of shared.cycles){
+    const r=report(c,entries,today,carry,reports)
+    reports.push(r)
+    carry=r.balance-sum(r.items.filter(i=>['reserve','investment','goal'].includes(i.type)).map(i=>i.held))
+  }
+  function ledger(s) {
+    const accounts=new Map()
+    function add(k,n){accounts.set(k,(accounts.get(k)??0)+n)}
+    const rows=[...s.entries.values()].map(t=>{
+      add(t.account,t.kind==='income'?t.value:-t.value)
+      if(t.to) add(t.to,t.value)
+      return {...t,cycleId:shared.cycles.find(c=>t.date>=c.start && (!c.end||t.date<c.end))?.id??null}
+    })
+    return {rows,accountMovements:Object.fromEntries(accounts)}
+  }
+  const personal=ledger(privateState)
+  personal.balance=sum(shared.cycles.map(c=>c.plan.personal[by]))+sum(Object.values(personal.accountMovements))
+  return {by,today,opening,shared:ledger(shared),personal,cycles:shared.cycles,reports,
+    suggestion:suggest(shared),pending:shared.pending,draft:shared.draft,
+    stage:shared.draft?'ALLOCATED':shared.pending.A && shared.pending.B?'READY_TO_CLOSE':
+      !Object.keys(shared.pending).length && active(shared)?'ACTIVE':'WAITING_INCOME'}
+}
+
+const token=()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+async function hash(x) {
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))
+  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
+}
+async function api(req,db,limit) {
+  const url=new URL(req.url), path=url.pathname, get=req.method==='GET'
+  if(get && path==='/health') return db.prepare('SELECT 1 AS ok FROM events UNION ALL SELECT 1 LIMIT 1').first()
+  check(get?path==='/sync':req.method==='POST',405)
+  let x={}
+  if(!get){
+    check(Number(req.headers.get('content-length')??0)<=32768,413)
+    const body=await req.text()
+    check(body.length<=32768,413)
+    try { x=JSON.parse(body) } catch { check(false) }
+    check(x && typeof x==='object' && !Array.isArray(x))
+  }
+  const key=req.headers.get('authorization')??''
+  check(/^Bearer [a-f0-9]{64}$/.test(key),401,'unauthorized')
+  const credential=await hash(key)
+  const q=(sql,...args)=>db.prepare(sql).bind(...args)
+  const now=Date.now(), id=crypto.randomUUID()
+  if(path==='/register'){
+    if(limit) check((await limit.limit({key:req.headers.get('CF-Connecting-IP')??'unknown'})).success,429,'slow_down')
+    await q('INSERT OR IGNORE INTO users VALUES(?,?,?)',id,credential,now).run()
+  }
+  const user=await q('SELECT id FROM users WHERE credential=?',credential).first()
+  check(user,401,'unauthorized')
+  const uid=user.id
+  if(path==='/register') return {uid}
+  if(path==='/rotate'){
+    check(typeof x.key==='string' && /^[a-f0-9]{64}$/.test(x.key))
+    const r=await q('UPDATE OR IGNORE users SET credential=? WHERE id=? AND credential=?',
+      await hash('Bearer '+x.key),uid,credential).run()
+    check(r.meta.changes,409)
+    return {uid}
+  }
+  const h=await q('SELECT id,a,b FROM households WHERE a=? OR b=?',uid,uid).first()
+  if(path==='/family'){
+    check(!h,409,'already_joined')
+    await q('INSERT INTO households(id,a) VALUES(?,?)',id,uid).run()
+    return {household:id}
+  }
+  if(path==='/join'){
+    check(!h,409,'already_joined')
+    const r=await q('UPDATE households SET b=?,invite=NULL,expires=NULL WHERE invite=? AND expires>? AND b IS NULL AND a<>? AND NOT EXISTS(SELECT 1 FROM households WHERE a=? OR b=?)',
+      uid,await hash(label(x.code,80)),now,uid,uid,uid).run()
+    check(r.meta.changes,403,'invalid_invite')
+    return {joined:true}
+  }
+  check(h,403,'no_household')
+  const by=h.a===uid?'A':'B'
+  if(path==='/invite'){
+    check(by==='A' && !h.b,403,'forbidden')
+    const code=token(),expires=now+900000
+    await q('UPDATE households SET invite=?,expires=? WHERE id=? AND b IS NULL',await hash(code),expires,h.id).run()
+    return {code,expires}
+  }
+  check(get || path==='/write',404)
+  const shared=state(),personal=state(),versions={shared:0,personal:0},changes=[]
+  const cursor=k=>Number(url.searchParams.get(k)??0)
+  // Replay only caller-visible lanes. The primary key serializes concurrent writers.
+  for(const lane of ['shared',uid]){
+    const scope=lane==='shared'?'shared':'personal'
+    let batch
+    do {
+      batch=(await q('SELECT version,payload,stamp FROM events WHERE household=? AND lane=? AND version>? ORDER BY version LIMIT 100',
+        h.id,lane,versions[scope]).all()).results
+      for(const row of batch){
+        const event=JSON.parse(row.payload)
+        apply(scope==='shared'?shared:personal,event)
+        versions[scope]=row.version
+        if(get && row.version>cursor(scope)) changes.push({scope,version:row.version,stamp:row.stamp,event})
+      }
+    } while(batch.length===100)
+  }
+  const today=dateVN()
+  if(get) return {household:h.id,paired:!!h.b,versions,changes,...view(shared,personal,by,today)}
+  check(['shared','personal'].includes(x.scope))
+  const own=x.scope==='personal', lane=own?uid:'shared'
+  const nonce=label(x.nonce,100), digest=await hash(JSON.stringify(x))
+  const prior=()=>q('SELECT version,digest FROM events WHERE actor=? AND nonce=?',uid,nonce).first()
+  const duplicate=await prior()
+  if(duplicate){
+    check(duplicate.digest===digest,409,'nonce_reuse')
+    return {version:duplicate.version,replayed:true}
+  }
+  check(x.base===versions[x.scope],409,'refresh_required')
+  const event=command(own?personal:shared,x,by,id,own,today)
+  if(x.op==='match') return event
+  const version=x.base+1
+  check(version<=8000,409,'archive_required')
+  const r=await q('INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?,?,?)',
+    h.id,lane,version,uid,nonce,digest,JSON.stringify(event),now).run()
+  if(!r.meta.changes){
+    const old=await prior()
+    check(old?.digest===digest,409,'refresh_required')
+    return {version:old.version,replayed:true}
+  }
+  return {version,event}
+}
+export default {
+  async fetch(req,env) {
+    const response=(body,status)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
+    try { return response(await api(req,env.DB,env.REGISTRATION),200) }
+    catch(e){
+      if(e.status>=400 && e.status<500) return response({error:e.message},e.status)
+      if(e instanceof TypeError || e instanceof RangeError) return response({error:'invalid_input'},400)
+      return response({error:'internal'},500)
+    }
+  }
+}

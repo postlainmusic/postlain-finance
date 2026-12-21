@@ -2,6 +2,7 @@ name: Android APK
 on:
   push:
     branches: [ main ]
+    paths-ignore: ['backend/**', '.github/workflows/finance.yml', 'docs/**', '**.md']
   workflow_dispatch:
 jobs:
   build:

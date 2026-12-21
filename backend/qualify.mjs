@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import {randomBytes,randomUUID} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import worker from './worker.mjs'
+const live=process.argv.includes('--live')
+const url='https://postlain-finance.postlain-music.workers.dev'
+const sqlite=new DatabaseSync(':memory:')
+sqlite.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'))
+const DB={prepare(sql){
+  const stmt=sqlite.prepare(sql)
+  function bind(...values){
+    return {first:()=>stmt.get(...values),all:()=>({results:stmt.all(...values)}),
+      run:()=>({meta:stmt.run(...values)})}
+  }
+  return {...bind(),bind}
+}}
+const key=()=>randomBytes(32).toString('hex')
+const A=key(),B=key(),C=key()
+async function call(k,path,body,status=200){
+  const req=new Request(url+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+k,
+    'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+  const r=live?await fetch(req):await worker.fetch(req,{DB})
+  const result=await r.json()
+  assert.equal(r.status,status,path+' '+(body?.op??'')+' '+r.status+' '+(result.error??''))
+  return result
+}
+assert.equal((await call(A,'/health')).ok,1)
+await call(A,'/sync',null,401)
+for(const k of [A,B,C]) await call(k,'/register',{})
+await call(A,'/family',{})
+const invite=await call(A,'/invite',{})
+await call(B,'/join',invite)
+await call(C,'/join',invite,403)
+await call(C,'/sync',null,403)
+console.log('PASS registration, isolation and single-use invite')
+let base=0
+async function write(k,op,fields={},status=200){
+  const body={base,scope:'shared',nonce:randomUUID(),op,...fields}
+  const result=await call(k,'/write',body,status)
+  if(status===200 && result.version && body.scope==='shared') base=result.version
+  return result
+}
+await write(A,'salary',{date:'2026-01-30',value:25000000})
+await write(A,'plan',{items:[]},409)
+await write(B,'salary',{date:'2026-02-05',value:15000000})
+const items=[{name:'Nhà',type:'bill',value:10000000},{name:'Ăn',type:'budget',value:4000000},
+  {name:'Dự phòng',type:'reserve',value:6000000,target:30000000}]
+await write(A,'plan',{items})
+await write(A,'approve')
+await write(A,'approve',{},409)
+await write(B,'approve')
+const sync=k=>call(k,'/sync')
+let s=await sync(A)
+assert.equal(s.cycles[0].start,'2026-02-05')
+assert.equal(s.cycles[0].next,'2026-03-05')
+assert.deepEqual(s.cycles[0].plan.contribution,{A:12500000,B:7500000})
+assert.equal(s.reports[0].free,4000000)
+console.log('PASS salary dates, dual approval, protected bills, exact split')
+const tx={kind:'expense',value:450000,date:'2026-02-06',category:'Ăn'}
+const once={...tx,base,nonce:randomUUID()}
+const first=await write(A,'put',once)
+assert.equal((await write(A,'put',once)).replayed,true)
+await write(B,'put',{...tx,base:1},409)
+await write(B,'delete',{id:first.event.id},403)
+await write(A,'put',{...tx,scope:'personal',base:0,note:'private-marker'})
+assert.ok(!JSON.stringify(await sync(B)).includes('private-marker'))
+assert.equal((await sync(A)).personal.balance,12050000)
+await write(B,'put',{...tx,kind:'transfer',to:'MoMo'})
+assert.equal((await sync(B)).reports[0].free,3550000)
+const imported={...tx,source:'MOMO',externalId:'fixture'}
+assert.deepEqual((await write(A,'match',imported)).matches,[first.event.id])
+await write(A,'put',{...imported,confirm:true},409)
+await write(A,'put',{...imported,id:first.event.id,confirm:true})
+await write(A,'put',{...imported,distinct:true,confirm:true},409)
+console.log('PASS idempotency, stale edit, private scope, transfers and reconciliation')
+await write(A,'put',{...tx,value:0.1},400)
+await write(A,'put',{...tx,date:'2026-02-30'},400)
+await write(A,'put',{...tx,value:5000000})
+assert.ok((await sync(B)).reports[0].alerts.some(a=>a.level==='CRITICAL'))
+await write(B,'salary',{date:'2026-03-05',value:0})
+await write(A,'salary',{date:'2026-02-28',value:8000000})
+await write(A,'plan',{items})
+await write(A,'approve',{},422)
+for(const k of [A,B]) await write(k,'approve',{acceptGap:true})
+s=await sync(B)
+assert.equal(s.cycles[0].end,'2026-03-05')
+assert.equal(s.cycles[1].plan.gap,2000000)
+assert.deepEqual(s.reports,(await sync(A)).reports)
+assert.equal((await call(B,'/sync?shared='+base)).changes.length,0)
+const newKey=key()
+await call(B,'/rotate',{key:newKey})
+await call(B,'/sync',null,401)
+assert.equal((await sync(newKey)).by,'B')
+console.log('PASS overspend, zero income, rollover, sync cursors and key rotation',live?'live':'local')
+
+if(!live){
+  const X=key(),Y=key()
+  for(const k of [X,Y]) await call(k,'/register',{})
+  await call(X,'/family',{})
+  await call(Y,'/join',await call(X,'/invite',{}))
+  base=0
+  await write(X,'salary',{value:25000000,date:'2026-01-30'})
+  await write(Y,'salary',{value:15000000,date:'2026-02-05'})
+  const auto=(await sync(X)).suggestion
+  assert.equal(auto.shared+auto.personal.A+auto.personal.B,40000000)
+  for(const [mode,a] of [['equal',10000000],['custom',14000000],['fixed',9000000]]){
+    const draft=await write(X,'plan',{items,mode,bps:7000,a})
+    assert.equal(draft.event.plan.contribution.A,a)
+  }
+  await write(X,'approve')
+  await write(Y,'salary',{value:15000000,date:'2026-02-05'})
+  await write(Y,'approve',{},409)
+  await write(Y,'plan',{items})
+  await write(Y,'approve')
+  await write(X,'approve')
+  const row=await write(X,'put',tx)
+  await write(X,'put',{...tx,id:row.event.id,value:200000})
+  assert.equal((await sync(Y)).reports[0].spent,200000)
+  await write(X,'delete',{id:row.event.id})
+  assert.equal((await sync(Y)).reports[0].spent,0)
+  const parallel=await Promise.all([X,Y].map(k=>worker.fetch(new Request(url+'/write',{
+    method:'POST',headers:{Authorization:'Bearer '+k},
+    body:JSON.stringify({...tx,scope:'shared',base,nonce:randomUUID(),op:'put'})}),{DB})))
+  assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409])
+  console.log('PASS proposals, all split modes, invalidation, edit, delete and concurrent writers')
+}
