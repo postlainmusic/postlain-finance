@@ -42,10 +42,18 @@ function suggest(s) {
   const previous=active(s)
   const items=(previous?.plan.items??[]).filter(i=>i.repeat!==false).map(i=>{
     const {funded,...item}=i
+    if(i.type==='debt' && i.outstanding!=null){
+      const paid=sum([...s.entries.values()].filter(t=>t.kind==='expense' && t.category===i.name &&
+        t.date>=previous.start && t.date<start).map(t=>t.principal??0))
+      item.outstanding=pos(i.outstanding-paid)
+      if(!item.outstanding) return null
+      item.value=Math.min(item.value,item.outstanding)
+      item.extra=Math.min(item.extra,item.outstanding-item.value)
+    }
     if(item.due && item.due<start) item.due=payday(item.due,new Date(Date.parse(start)-86400000).toISOString().slice(0,10))
     if(['goal','reserve','investment'].includes(item.type)) item.saved=Math.min(1e12,item.saved+funded)
     return item
-  })
+  }).filter(Boolean)
   const needs=sum(items.filter(i=>['bill','essential','debt'].includes(i.type)).map(i=>i.value+i.extra))
   const available=pos(total-needs)
   const spent=previous?sum([...s.entries.values()].filter(t=>t.kind==='expense' &&
@@ -76,7 +84,9 @@ function plan(input,salaries) {
     const minimum=amount(x.value)
     const extra=amount(x.extra??0)
     check(!extra || x.type==='debt')
-    return {name,repeat:x.repeat!==false,type:x.type,value:minimum,extra,target,saved,
+    const outstanding=x.outstanding==null?null:amount(x.outstanding)
+    check(outstanding==null || x.type==='debt')
+    return {name,outstanding,repeat:x.repeat!==false,type:x.type,value:minimum,extra,target,saved,
       aprBps:amount(x.aprBps??0),due:x.due?date(x.due):null}
   })
   let left=total, gap=0
@@ -174,6 +184,10 @@ function command(s,x,by,id,personal,today) {
   const ref=source==='MANUAL'?null:source+':'+label(x.externalId,120)
   const entry={id:old?.id??id,by,date:d,kind,value:amount(x.value,1),account,to,
     category:label(x.category),note:x.note?label(x.note,240):'',source,ref}
+  if(x.principal!=null){
+    entry.principal=amount(x.principal)
+    check(kind==='expense' && entry.principal<=entry.value)
+  }
   if(op==='match') return {duplicate:s.refs.has(ref),matches:reconcile([...s.entries.values()],entry)}
   if(old?.ref) check(ref===old.ref)
   if(ref && old?.ref!==ref) {
@@ -184,7 +198,7 @@ function command(s,x,by,id,personal,today) {
   return {op,by,id:entry.id,entry}
 }
 
-function report(c,all,today,carry,history) {
+export function report(c,all,today,carry,history) {
   const tx=all.filter(t=>t.date>=c.start && (!c.end || t.date<c.end))
   const total=kind=>sum(tx.filter(t=>t.kind===kind).map(t=>t.value))
   const elapsed=c.end?days(c.start,c.end):days(c.start,today)+1
@@ -195,7 +209,9 @@ function report(c,all,today,carry,history) {
     const used=sum(tx.filter(t=>t.kind==='expense' && t.category===x.name).map(t=>t.value))
     const saving=['reserve','goal','investment'].includes(x.type)
     const held=saving?x.funded:x.type==='budget'?0:pos(Math.max(x.value,x.funded)-used)
+    const principal=sum(tx.filter(t=>t.category===x.name).map(t=>t.principal??0))
     return {...x,used,held,variance:used-x.funded,
+      remainingDebt:x.outstanding==null?null:pos(x.outstanding-principal),
       progressBps:x.target?ratio(x.saved,x.target):null}
   })
   const select=(types,key)=>sum(items.filter(x=>types.includes(x.type)).map(x=>x[key]))
@@ -206,6 +222,14 @@ function report(c,all,today,carry,history) {
   const free=balance-sum(items.map(i=>i.held))
   const flexible=spent-sum(items.filter(x=>['bill','essential','debt'].includes(x.type))
     .map(x=>Math.min(x.used,Math.max(x.value,x.funded))))
+  // Only today's flexible spend eats into today's allowance. Paying a reserved
+  // bill reduces cash and the unpaid obligation together.
+  const todaySpent=sum(tx.filter(t=>t.kind==='expense' && t.date===today).map(t=>t.value))
+  const coveredToday=sum(items.filter(i=>['bill','essential','debt'].includes(i.type)).map(i=>{
+    const paid=sum(tx.filter(t=>t.kind==='expense' && t.date===today && t.category===i.name).map(t=>t.value))
+    return Math.min(paid,pos(Math.max(i.value,i.funded)-(i.used-paid)))
+  }))
+  const usedToday=pos(todaySpent-coveredToday)
   const burn=Math.ceil(flexible/elapsed)
   const projected=free-burn*pos(remaining-1)
   const runway=needs?Math.floor(reserve*10/needs)/10:null
@@ -227,6 +251,13 @@ function report(c,all,today,carry,history) {
     if(i.target && i.saved>=i.target) alert('INFO','goal','Đã đạt mục tiêu · '+i.name)
   }
   const previous=history.at(-1)
+  for(const i of items.filter(i=>i.type==='budget')){
+    const last=previous?.items.find(p=>p.name===i.name && p.type===i.type)
+    if(last?.used && elapsed>=3 && i.used/elapsed>1.25*last.used/previous.elapsed){
+      alert('NOTICE','category_trend','Chi mỗi ngày tăng so với kỳ trước · '+i.name,
+        Math.round(i.used/elapsed-last.used/previous.elapsed))
+    }
+  }
   if(previous && previous.flexibleBurnPerDay>0 && burn>previous.flexibleBurnPerDay*1.25)
     alert('NOTICE','trend','Mức chi linh hoạt mỗi ngày tăng so với kỳ trước.',burn-previous.flexibleBurnPerDay)
   const incomes=[...history.slice(-5).map(x=>x.income),income]
@@ -241,7 +272,7 @@ function report(c,all,today,carry,history) {
   return {cycleId:c.id,elapsed,remaining,carry,income,spent,balance,free,items,
     cashFlow:balance-carry,flexibleBurnPerDay:burn,projected,runwayCycles:runway,
     plannedSavingsBps:ratio(saved,income),fixedBps:ratio(fixed,income),debtBps:ratio(debt,income),
-    stabilityBps:stability,safeToday:remaining?Math.floor(pos(free)/remaining):0,
+    stabilityBps:stability,safeToday:remaining?pos(Math.floor(pos(free+usedToday)/remaining)-usedToday):0,
     safeWeek:remaining?portion(pos(free),Math.min(7,remaining),remaining):0,
     health:{dimensions,score:Math.round(100*measured.filter(Boolean).length/measured.length)},
     alerts}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import worker from './worker.mjs'
+import worker,{report} from './worker.mjs'
 const live=process.argv.includes('--live')
 const url='https://postlain-finance.postlain-music.workers.dev'
 const sqlite=new DatabaseSync(':memory:')
@@ -125,3 +125,14 @@ if(!live){
   assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409])
   console.log('PASS proposals, all split modes, invalidation, edit, delete and concurrent writers')
 }
+const snapshot=s.cycles[0]
+const atStart=report({...snapshot,end:null},[],'2026-02-05',0,[])
+assert.equal(atStart.safeToday,142857)
+const billsPaid=report({...snapshot,end:null},
+  [{...tx,category:'Nhà',value:10000000,date:'2026-02-05'}],'2026-02-05',0,[])
+assert.equal(billsPaid.safeToday,atStart.safeToday)
+const midday=report({...snapshot,end:null},
+  [{...tx,value:100000,date:'2026-02-05'}],'2026-02-05',0,[])
+assert.equal(midday.safeToday,42857)
+assert.equal(midday.projected,1200000)
+console.log('PASS daily allowance, bill settlement and forecast')
