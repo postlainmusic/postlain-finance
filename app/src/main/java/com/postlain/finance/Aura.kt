@@ -94,3 +94,11 @@ data class AuraDestination(val label:String,val icon:ImageVector,val tab:Int)
         if(action.isNotEmpty())TextButton(onClick=onAction,contentPadding=PaddingValues(0.dp)){Text(action)}
     }
 }
+
+@Composable fun AuraLoading(){
+    Column(Modifier.fillMaxSize().padding(top=64.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+        AuraEyebrow("POSTLAIN LIFE")
+        Text("Đang mở không gian của bạn…",style=MaterialTheme.typography.headlineLarge)
+        repeat(3){i->Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.35f),modifier=Modifier.fillMaxWidth().height(if(i==0)120.dp else 64.dp)){}}
+    }
+}

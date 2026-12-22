@@ -6,6 +6,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -173,45 +175,40 @@ class MainActivity:ComponentActivity(){
                         if(Updates.needPermission && logged && unlocked && tab!=6) TextButton(onClick={tab=6}){Text("Có bản mới · Mở Cài đặt")}
                         val queue=state.optJSONArray("queue").rows()
                         if(logged && unlocked && queue.isNotEmpty()) Text("Đã lưu trên máy · "+queue.size+" thay đổi đang chờ đồng bộ",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
-                        when {
-                            !ready -> Unit
-                            !logged -> Login(name,busy){n,p ->
-                                unlocked=true
-                                runTask {store.login(n,p)}
-                            }
-                            !unlocked -> {
-                                Spacer(Modifier.height(56.dp))
-                                AuraEyebrow("POSTLAIN LIFE")
-                                Text("Chào lại, "+role(name)+".",style=MaterialTheme.typography.displayLarge)
-                                Spacer(Modifier.height(18.dp))
-                                Button(onClick={unlock()},enabled=!busy,modifier=Modifier.fillMaxWidth().height(54.dp)){Text("Mở khóa")}
-                            }
-                            data==null -> AuraEmpty("Chưa có dữ liệu trên máy","POSTLAIN sẽ tự đồng bộ khi kết nối trở lại.")
-                            tab==0 -> TodaySpace(data,state,goto,entry)
-                            tab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
-                            tab==30 -> TodaySpace(data,state,goto,entry)
-                            tab==32 -> ReminderSettings()
-                            tab==25 -> UsSpace(data,goto)
-                            spaces.any{it.tab==tab && it.key!="finance"} -> key(tab){LifeModule(spaces.first{it.tab==tab},data,busy,write,entry,goto)}
-                            tab==1 -> Ledger(data,queue,busy,write,entry)
-                            tab==2 -> drafts.SaveableStateProvider(seed.hashCode()) { Quick(data,seed,busy){b->
-                                if(!busy){
-                                    val hint=seed.optString("key")
-                                    runTask {store.send(b);if(hint.isNotEmpty())store.hint(remove=hint)}
-                                    tab=1
+                        AnimatedContent(targetState=tab,transitionSpec={fadeIn(tween(180)) togetherWith fadeOut(tween(120))},label="screen"){currentTab->
+                            when {
+                                !ready -> AuraLoading()
+                                !logged -> Login(name,busy){n,p -> unlocked=true;runTask {store.login(n,p)}}
+                                !unlocked -> {
+                                    Spacer(Modifier.height(56.dp))
+                                    AuraEyebrow("POSTLAIN LIFE")
+                                    Text("Chào lại, "+role(name)+".",style=MaterialTheme.typography.displayLarge)
+                                    Spacer(Modifier.height(18.dp))
+                                    Button(onClick={unlock()},enabled=!busy,modifier=Modifier.fillMaxWidth().height(54.dp)){Text("Mở khóa")}
                                 }
-                            }}
-                            tab==3 -> Allocation(data,busy,write)
-                            tab==4 -> SpaceIndex(goto)
-                            tab==7 -> Reports(data)
-                            tab==8 -> Outlook(data)
-                            tab==9 -> Calculator()
-                            tab==18 -> Family(data,busy,write,goto,entry)
-                            tab in 10..17 -> Assets(data,busy,write,entry,tab-10)
-                            tab==5 -> Assets(data,busy,write,entry)
-                            else -> Settings(name,busy,{a,b->runTask("Đã đổi mật khẩu.") {store.login(name,a,b)}},{runTask {store.logout()}},
-                                theme,{theme=it;getPreferences(0).edit().putInt("theme",it).apply()},
-                                state.optBoolean("listen"),{on->runTask{store.listen(on)}},{runTask{store.revoke()}})
+                                data==null -> AuraEmpty("Chưa có dữ liệu trên máy","POSTLAIN sẽ tự đồng bộ khi kết nối trở lại.")
+                                currentTab==0 -> TodaySpace(data,state,goto,entry)
+                                currentTab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
+                                currentTab==30 -> TodaySpace(data,state,goto,entry)
+                                currentTab==32 -> ReminderSettings()
+                                currentTab==25 -> UsSpace(data,goto)
+                                spaces.any{it.tab==currentTab && it.key!="finance"} -> key(currentTab){LifeModule(spaces.first{it.tab==currentTab},data,busy,write,entry,goto)}
+                                currentTab==1 -> Ledger(data,queue,busy,write,entry)
+                                currentTab==2 -> drafts.SaveableStateProvider(seed.hashCode()) { Quick(data,seed,busy){b->
+                                    if(!busy){val hint=seed.optString("key");runTask {store.send(b);if(hint.isNotEmpty())store.hint(remove=hint)};tab=1}
+                                }}
+                                currentTab==3 -> Allocation(data,busy,write)
+                                currentTab==4 -> SpaceIndex(goto)
+                                currentTab==7 -> Reports(data)
+                                currentTab==8 -> Outlook(data)
+                                currentTab==9 -> Calculator()
+                                currentTab==18 -> Family(data,busy,write,goto,entry)
+                                currentTab in 10..17 -> Assets(data,busy,write,entry,currentTab-10)
+                                currentTab==5 -> Assets(data,busy,write,entry)
+                                else -> Settings(name,busy,{oldPass,newPass->runTask("Đã đổi mật khẩu.") {store.login(name,oldPass,newPass)}},{runTask {store.logout()}},
+                                    theme,{theme=it;getPreferences(0).edit().putInt("theme",it).apply()},
+                                    state.optBoolean("listen"),{on->runTask{store.listen(on)}},{runTask{store.revoke()}})
+                            }
                         }
                     }
                 }
