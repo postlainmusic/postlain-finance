@@ -23,7 +23,7 @@ if '--check' in sys.argv:
     print(name,ver,sha)
     sys.exit()
 from gate_client import request
-require(int(ver)==int(os.environ["GITHUB_RUN_NUMBER"])+11 and name=="2.0."+str(int(ver)-12))
+require(int(ver)==int(os.environ["GITHUB_RUN_NUMBER"])+11 and name=="3.0."+str(int(ver)-26))
 request('/publish',payload,sha)
 live=json.loads(get('/latest.json'))
 require(live==dict(meta,versionCode=int(ver),package=pkg,size=len(payload),url=host+'/download'))

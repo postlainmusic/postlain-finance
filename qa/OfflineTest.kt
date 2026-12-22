@@ -23,6 +23,10 @@ class OfflineTest {
         check(parseAmount("1/0")==null)
         check(parseAmount("1/2")==null)
         check(categoryFor("cơm trưa 45k")=="Ăn uống")
+        check(Reminders.quiet(23,22,7))
+        check(Reminders.quiet(6,22,7))
+        check(!Reminders.quiet(12,22,7))
+        check(spaces.size==12)
     }
     @Test fun lostResponseAndRestart(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
@@ -50,6 +54,8 @@ class OfflineTest {
         restarted.sync()
         check(restarted.read().getJSONArray("queue").length()==0)
         restarted.send(json("op" to "put","scope" to "personal","value" to 31000,"kind" to "expense","date" to "2026-01-01","category" to "Private"))
+        restarted.send(json("op" to "record","kind" to "life","domain" to "household","scope" to "shared","name" to "QA shared task","assignee" to "both","value" to 0))
+        restarted.send(json("op" to "record","kind" to "life","domain" to "knowledge","scope" to "personal","name" to "QA private note","assignee" to "private","value" to 0))
         restarted.logout()
         restarted.login("wife","7")
         restarted.login("wife","7","test-new")
@@ -58,6 +64,9 @@ class OfflineTest {
         restarted.login("wife","test-new")
         val b=restarted.read().getJSONObject("data")
         check(b.getJSONObject("personal").getJSONArray("rows").length()==0)
+        check(lifeRows(b).any{it.item.optString("name")=="QA shared task"})
+        check(lifeRows(b).none{it.item.optString("name")=="QA private note"})
+        check(b.has("advice"))
         val entries=b.getJSONObject("shared").getJSONArray("rows")
         check(entries.length()==1 && entries.getJSONObject(0).getLong("value")==45230L)
     }

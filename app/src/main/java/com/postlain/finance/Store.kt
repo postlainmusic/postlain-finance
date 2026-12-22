@@ -76,7 +76,7 @@ class Store(context:Context) {
         try {
             c.instanceFollowRedirects=false
             c.connectTimeout=4500
-            c.readTimeout=9000
+            c.readTimeout=if(path in listOf("assistant","document-upload","document-read"))60000 else 9000
             if(s.has("session")) c.setRequestProperty("Authorization","Bearer "+s.getString("session"))
             if(body!=null) {
                 c.requestMethod="POST"
@@ -102,6 +102,9 @@ class Store(context:Context) {
         save(s.put("session",result.getString("session")).put("login",name))
         sync()
     }
+    fun ask(question:String)=api("assistant",read(),json("question" to question)).getString("answer")
+    fun uploadDocument(scope:String,bytes:ByteArray,mime:String)=api("document-upload",read(),json("scope" to scope,"mime" to mime,"content" to Base64.encodeToString(bytes,Base64.NO_WRAP))).getString("attachment")
+    fun getDocument(scope:String,id:String)=Base64.decode(api("document-read",read(),json("scope" to scope,"attachment" to id)).getString("content"),Base64.NO_WRAP)
     fun revoke() = synchronized(lock) { api("revoke",read(),JSONObject()); Unit }
     fun logout() = synchronized(lock) {
         val s=read()
@@ -133,7 +136,7 @@ class Store(context:Context) {
         val prior=snapshot.optJSONObject("data")?:return null
         val versions=prior.optJSONObject("versions")?:return null
         val cursor=prior.optString("today")+":"+versions.optInt("shared")+":"+versions.optInt("personal")
-        val next=api("sync?snapshot=1&since="+cursor,snapshot)
+        val next=api("sync?snapshot=1"+if(prior.has("advice"))"&since="+cursor else "",snapshot)
         if(next.optBoolean("unchanged"))return null
         return synchronized(lock){
             val current=read()
@@ -150,7 +153,7 @@ class Store(context:Context) {
         fun refresh():JSONObject {
             val prior=s.optJSONObject("data")
             val versions=prior?.optJSONObject("versions")
-            val cursor=if(prior!=null && versions!=null) "&since="+prior.optString("today")+":"+versions.optInt("shared")+":"+versions.optInt("personal") else ""
+            val cursor=if(prior!=null && prior.has("advice") && versions!=null) "&since="+prior.optString("today")+":"+versions.optInt("shared")+":"+versions.optInt("personal") else ""
             val data=api("sync?snapshot=1"+cursor,s)
             if(data.optBoolean("unchanged") && prior!=null) return prior
             save(s.put("data",data))

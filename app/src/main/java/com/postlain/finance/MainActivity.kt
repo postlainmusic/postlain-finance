@@ -52,6 +52,7 @@ class MainActivity:ComponentActivity(){
     }
     private fun route(i:android.content.Intent){
         val a=i.action
+        if(a=="life.advice")tab=30
         if(a in listOf("finance.spend","finance.earn","finance.food","finance.ride")){
             seed=json("kind" to if(a=="finance.earn") "income" else "expense",
                 "category" to when(a){"finance.food"->"Ăn uống";"finance.ride"->"Đi lại";else->""})
@@ -66,7 +67,7 @@ class MainActivity:ComponentActivity(){
     private val secured get()=Build.VERSION.SDK_INT>=30 && getSystemService(KeyguardManager::class.java).isDeviceSecure
     private fun unlock(){
         if(Build.VERSION.SDK_INT>=30 && secured){
-            BiometricPrompt.Builder(this).setTitle("Mở POSTLAIN Finance")
+            BiometricPrompt.Builder(this).setTitle("Mở POSTLAIN Life")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 .build().authenticate(CancellationSignal(),mainExecutor,object:BiometricPrompt.AuthenticationCallback(){
                     override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){
@@ -119,30 +120,33 @@ class MainActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store=Store(this)
+        Reminders.schedule(this)
         runTask { }
         route(intent)
         setContent {
             val drafts=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             var theme by remember {mutableIntStateOf(getPreferences(0).getInt("theme",0))}
             val dark=theme>=2 || theme==0 && isSystemInDarkTheme()
-            val colors=if(dark) darkColorScheme(primary=Color(0xFFA8C6FF),background=if(theme==3)Color.Black else Color(0xFF080F1E),surface=Color(0xFF121F33),secondaryContainer=Color(0xFF243754))
-                else lightColorScheme(primary=Color(0xFF154BE8),background=Color(0xFFF3F6FB),surface=Color(0xFFFFFFFF),secondaryContainer=Color(0xFFDEE9FF))
+            val colors=if(dark) darkColorScheme(primary=Color(0xFFB9D5AD),background=if(theme==3)Color.Black else Color(0xFF121412),surface=Color(0xFF202420),secondaryContainer=Color(0xFF303C30))
+                else lightColorScheme(primary=Color(0xFF315E43),background=Color(0xFFF6F6F2),surface=Color(0xFFFFFFFF),secondaryContainer=Color(0xFFE3EBDF))
             MaterialTheme(colorScheme=colors){
                 val logged=state.has("session") && !expired
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
                 LaunchedEffect(logged,unlocked,tab){
-                    while(logged && unlocked && tab in listOf(0,1,4,7,8,18)){
-                        delay(2500)
+                    while(logged && unlocked && tab in listOf(0,1,4,7,8,18,19,30)){
+                        delay(10000)
                         if(busy || !hasWindowFocus())continue
                         val previous=state
                         val updated=withContext(Dispatchers.IO){runCatching{store.poll(previous)}.getOrNull()}
                         if(updated!=null && !busy && previous===state)state=updated
                     }
                 }
-                val menu=listOf("Trang chủ","Giao dịch","Ghi","Kế hoạch","Khám phá")
-                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.Add,Icons.Rounded.Event,Icons.Rounded.GridView)
-                val goto:(Int)->Unit={tab=it}
+                val menu=listOf("Hôm nay","Không gian","Tạo","Trợ lý","Cá nhân")
+                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.GridView,Icons.Rounded.Add,Icons.Rounded.AutoAwesome,Icons.Rounded.Person)
+                val ids=listOf(0,4,2,30,6)
+                var creating by remember {mutableStateOf(false)}
+                val goto:(Int)->Unit={tab=it;creating=false}
                 val write:(JSONObject)->Unit={b->
                     if(!busy) runTask {
                         store.send(b)
@@ -150,25 +154,25 @@ class MainActivity:ComponentActivity(){
                 }
                 val entry:(JSONObject)->Unit={seed=it;tab=2}
                 androidx.activity.compose.BackHandler(enabled=tab!=0 && logged && unlocked){tab=0}
+                if(creating && logged && unlocked)CreateMenu({creating=false},goto,entry)
                 Scaffold(bottomBar={
                     if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
                         menu.forEachIndexed { i,title ->
-                            NavigationBarItem(selected=tab==i || i==4 && tab>=5,onClick={if(i==2)entry(JSONObject()) else tab=i},
-                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF154BE8),contentColor=Color.White){
+                            NavigationBarItem(selected=tab==ids[i] || i==1 && tab in 19..29,onClick={if(i==2)creating=true else goto(ids[i])},
+                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF315E43),contentColor=Color.White){
                                     Icon(icons[i],title,Modifier.padding(10.dp))
-                                } else Icon(icons[i],title)},label={if(i!=2)Text(title,fontSize=11.sp,maxLines=1)})
+                                } else Icon(icons[i],title)},label={Text(title,fontSize=11.sp,maxLines=1)})
                         }
                     }
                 }) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=19.dp)){
                         Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             if((tab>=5 || tab==2) && unlocked && logged) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
-                            Text(if(logged && unlocked) "POSTLAIN   /   "+role(name) else "POSTLAIN   FINANCE",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=1.sp,fontSize=13.sp,maxLines=1)
+                            Text(if(logged && unlocked) "POSTLAIN   LIFE / "+role(name) else "POSTLAIN   LIFE",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=1.sp,fontSize=13.sp,maxLines=1)
                             if(logged && unlocked){
                                 IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm dịch vụ")}
-                                IconButton(onClick={tab=5}){Icon(Icons.Rounded.AccountBalanceWallet,"Ví và quỹ")}
                                 IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
-                                IconButton(onClick={tab=6}){Icon(Icons.Rounded.Settings,"Cài đặt")}
+                                IconButton(onClick={tab=32}){Icon(Icons.Rounded.NotificationsNone,"Nhắc nhở")}
                             }
                         }
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -187,7 +191,11 @@ class MainActivity:ComponentActivity(){
                                 Button(onClick={unlock()},enabled=!busy){Text("Mở khóa · "+role(name))}
                             }
                             data==null -> Text("Bấm làm mới để tải sổ lần đầu.")
-                            tab==0 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
+                            tab==0 -> TodaySpace(data,state,goto,entry)
+                            tab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
+                            tab==30 -> Intelligence(data,goto)
+                            tab==32 -> ReminderSettings()
+                            spaces.any{it.tab==tab && it.key!="finance"} -> key(tab){LifeModule(spaces.first{it.tab==tab},data,busy,write,entry,goto)}
                             tab==1 -> Ledger(data,queue,busy,write,entry)
                             tab==2 -> drafts.SaveableStateProvider(seed.hashCode()) { Quick(data,seed,busy){b->
                                 if(!busy){
@@ -197,7 +205,7 @@ class MainActivity:ComponentActivity(){
                                 }
                             }}
                             tab==3 -> Allocation(data,busy,write)
-                            tab==4 -> Explore(data,goto,entry)
+                            tab==4 -> SpaceIndex(goto)
                             tab==7 -> Reports(data)
                             tab==8 -> Outlook(data)
                             tab==9 -> Calculator()
@@ -236,7 +244,7 @@ class MainActivity:ComponentActivity(){
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         labels.forEachIndexed { i,n-> Surface(onClick={choose(i)},shape=RoundedCornerShape(12.dp),
             color=if(index==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface){
-            Text(n,Modifier.padding(horizontal=14.dp,vertical=12.dp),fontSize=14.sp,fontWeight=FontWeight.Medium)
+            Text(n,Modifier.padding(horizontal=14.dp,vertical=12.dp),fontSize=14.sp,fontWeight=FontWeight.Medium,color=if(index==i)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
         } }
     }
 }
@@ -250,8 +258,8 @@ class MainActivity:ComponentActivity(){
     Form {
         Spacer(Modifier.height(32.dp))
         Icon(Icons.Rounded.AccountBalanceWallet,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
-        Heading("Ví gia đình")
-        Text("Chọn hồ sơ để mở sổ chi tiêu.")
+        Heading("Cuộc sống của hai ta")
+        Text("Chọn hồ sơ để bắt đầu.")
         if(existing.isEmpty()){
             Choices(listOf("Chồng","Vợ"),who){who=it;password=""}
         } else Text(role(existing))

@@ -18,10 +18,11 @@ const DB={prepare(sql){
 }}
 const key=()=>randomBytes(32).toString('hex')
 const C=key()
+let extra={}
 async function call(k,path,body,status=200){
   const req=new Request(url+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+k,
     'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
-  const r=live?await fetch(req):await worker.fetch(req,{DB})
+  const r=live?await fetch(req):await worker.fetch(req,{DB,...extra})
   const result=await r.json()
   assert.equal(r.status,status,path+' '+(body?.op??'')+' '+r.status+' '+(result.error??''))
   return result
@@ -164,6 +165,43 @@ if(!live){
   await write(newKey,'record',{...shared,done:true})
   assert.equal((await sync(A)).shared.records.find(v=>v.id===shared.id).done,true)
   console.log('PASS shared task assigned, synced, completed by partner')
+  const domains=['time','household','health','career','relationship','shopping','goals','vault','lifestyle','automation','knowledge']
+  for(const domain of domains){
+    const data={kind:'life',domain,assignee:'both',name:'Fixture '+domain,note:'test',time:'18:00',repeat:'none',remind:true,due:'2026-01-01',value:0}
+    const r=await write(A,'record',data)
+    const record=(await sync(newKey)).shared.records.find(v=>v.id===r.event.id)
+    assert.equal(record.domain,domain)
+    await write(newKey,'record',{...record,name:'Forbidden edit'},403)
+    await write(newKey,'record',{...record,done:true})
+    assert.equal((await sync(A)).shared.records.find(v=>v.id===record.id).done,true)
+  }
+  const repeat=await write(A,'record',{kind:'life',domain:'household',assignee:'both',name:'Repeat fixture',repeat:'weekly',due:'2026-01-01',value:0})
+  await write(newKey,'record',{...repeat.event.record,done:true})
+  assert.equal((await sync(A)).shared.records.find(v=>v.id===repeat.event.id).due,'2026-01-08')
+  const privateBase=(await sync(A)).versions.personal
+  await write(A,'record',{base:privateBase,scope:'personal',kind:'life',domain:'health',assignee:'private',name:'Private fixture',value:0})
+  assert.ok(!(await sync(newKey)).personal.records.some(v=>v.name==='Private fixture'))
+  await call(C,'/assistant',{question:'test'},401)
+  await call(A,'/assistant',{question:'test'},503)
+  await call(C,'/document-read',{scope:'shared',attachment:'bad'},401)
+  assert.ok((await sync(A)).advice.length>0)
+  console.log('PASS eleven life modules, due recurrence, partner ACL, private data and assistant auth')
+  const files=new Map()
+  extra={AI:{run:async(model,params)=>{
+    assert.ok(model.startsWith('@cf/'))
+    const prompt=JSON.parse(params.messages[1].content)
+    assert.equal(prompt.question,'test')
+    assert.ok(!JSON.stringify(prompt.context).includes('Private fixture'))
+    assert.ok(!JSON.stringify(prompt.context).includes('Fixture'))
+    return {response:'fixture response'}
+  }},DOCUMENTS:{put:async(k,bytes,meta)=>files.set(k,{arrayBuffer:async()=>bytes.buffer,customMetadata:meta.customMetadata}),get:async k=>files.get(k)}}
+  assert.equal((await call(A,'/assistant',{question:'test'})).answer,'fixture response')
+  const doc=await call(A,'/document-upload',{scope:'personal',mime:'text/plain',content:btoa('test document')})
+  assert.equal(atob((await call(A,'/document-read',{scope:'personal',attachment:doc.attachment})).content),'test document')
+  await call(newKey,'/document-read',{scope:'personal',attachment:doc.attachment},404)
+  const common=await call(A,'/document-upload',{scope:'shared',mime:'text/plain',content:btoa('shared')})
+  assert.equal(atob((await call(newKey,'/document-read',{scope:'shared',attachment:common.attachment})).content),'shared')
+  console.log('PASS AI aggregate-only context and private/shared document isolation')
   await call(A,'/revoke',{})
   console.log('PASS sync cursor, trash, household records and ownership')
 }
