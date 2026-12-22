@@ -310,6 +310,19 @@ async function hash(x) {
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))
   return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
 }
+async function verifier(proof,salt) {
+  check(typeof proof==='string' && /^[a-f0-9]{64}$/.test(proof))
+  const encoder=new TextEncoder()
+  const k=await crypto.subtle.importKey('raw',encoder.encode(proof),'PBKDF2',false,['deriveBits'])
+  const out=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encoder.encode(salt),iterations:100000,hash:'SHA-256'},k,256)
+  return btoa(String.fromCharCode(...new Uint8Array(out)))
+}
+function equal(a,b) {
+  if(!a || !b || a.length!==b.length) return false
+  let diff=0
+  for(let i=0;i<a.length;i++) diff|=a.charCodeAt(i)^b.charCodeAt(i)
+  return diff===0
+}
 async function api(req,db,limit) {
   const url=new URL(req.url), path=url.pathname, get=req.method==='GET'
   if(get && path==='/health') return db.prepare('SELECT 1 AS ok FROM events UNION ALL SELECT 1 LIMIT 1').first()
@@ -322,48 +335,45 @@ async function api(req,db,limit) {
     try { x=JSON.parse(body) } catch { check(false) }
     check(x && typeof x==='object' && !Array.isArray(x))
   }
+  const q=(sql,...args)=>db.prepare(sql).bind(...args)
+  const now=Date.now(),id=crypto.randomUUID()
+  check(['/login','/password','/logout','/sync','/write'].includes(path),404,'closed')
+  if(path==='/login'||path==='/password'){
+    if(limit) check((await limit.limit({key:req.headers.get('CF-Connecting-IP')??'unknown'})).success,429,'slow_down')
+    check(['husband','wife'].includes(x.login))
+    const a=await q('SELECT * FROM accounts WHERE login=?',x.login).first()
+    check(a,401,'denied')
+    if(!a.verifier){
+      check(path==='/login' && typeof x.code==='string' && equal(await hash(x.code),a.activation),401,'denied')
+    } else {
+      check(equal(await verifier(x.proof,a.salt),a.verifier),401,'denied')
+      check(!x.code,409,'activated')
+    }
+    let gen=a.generation
+    if(!a.verifier || path==='/password'){
+      const salt=token(),v=await verifier(path==='/password'?x.next:x.proof,salt)
+      const updated=await q('UPDATE accounts SET salt=?,verifier=?,generation=generation+1,activation=NULL WHERE uid=? AND generation=?',salt,v,a.uid,gen).run()
+      check(updated.meta.changes,409,'retry')
+      gen++
+    }
+    const session=token()
+    await q('DELETE FROM sessions WHERE uid=? AND (generation<>? OR expires<=?)',a.uid,gen,now).run()
+    await q('INSERT INTO sessions VALUES(?,?,?,?)',await hash(session),a.uid,gen,now+90*86400000).run()
+    return {session,login:a.login}
+  }
   const key=req.headers.get('authorization')??''
   check(/^Bearer [a-f0-9]{64}$/.test(key),401,'unauthorized')
-  const credential=await hash(key)
-  const q=(sql,...args)=>db.prepare(sql).bind(...args)
-  const now=Date.now(), id=crypto.randomUUID()
-  if(path==='/register'){
-    if(limit) check((await limit.limit({key:req.headers.get('CF-Connecting-IP')??'unknown'})).success,429,'slow_down')
-    await q('INSERT OR IGNORE INTO users VALUES(?,?,?)',id,credential,now).run()
-  }
-  const user=await q('SELECT id FROM users WHERE credential=?',credential).first()
+  const digestKey=await hash(key.slice(7))
+  const user=await q('SELECT s.uid FROM sessions s JOIN accounts a ON a.uid=s.uid AND a.generation=s.generation WHERE s.digest=? AND s.expires>?',digestKey,now).first()
   check(user,401,'unauthorized')
-  const uid=user.id
-  if(path==='/register') return {uid}
-  if(path==='/rotate'){
-    check(typeof x.key==='string' && /^[a-f0-9]{64}$/.test(x.key))
-    const r=await q('UPDATE OR IGNORE users SET credential=? WHERE id=? AND credential=?',
-      await hash('Bearer '+x.key),uid,credential).run()
-    check(r.meta.changes,409)
-    return {uid}
+  if(path==='/logout'){
+    await q('DELETE FROM sessions WHERE digest=?',digestKey).run()
+    return {ok:true}
   }
+  const uid=user.uid
   const h=await q('SELECT id,a,b FROM households WHERE a=? OR b=?',uid,uid).first()
-  if(path==='/family'){
-    check(!h,409,'already_joined')
-    await q('INSERT INTO households(id,a) VALUES(?,?)',id,uid).run()
-    return {household:id}
-  }
-  if(path==='/join'){
-    check(!h,409,'already_joined')
-    const r=await q('UPDATE households SET b=?,invite=NULL,expires=NULL WHERE invite=? AND expires>? AND b IS NULL AND a<>? AND NOT EXISTS(SELECT 1 FROM households WHERE a=? OR b=?)',
-      uid,await hash(label(x.code,80)),now,uid,uid,uid).run()
-    check(r.meta.changes,403,'invalid_invite')
-    return {joined:true}
-  }
   check(h,403,'no_household')
   const by=h.a===uid?'A':'B'
-  if(path==='/invite'){
-    check(by==='A' && !h.b,403,'forbidden')
-    const code=token(),expires=now+900000
-    await q('UPDATE households SET invite=?,expires=? WHERE id=? AND b IS NULL',await hash(code),expires,h.id).run()
-    return {code,expires}
-  }
-  check(get || path==='/write',404)
   const shared=state(),personal=state(),versions={shared:0,personal:0},changes=[]
   const cursor=k=>Number(url.searchParams.get(k)??0)
   // Replay only caller-visible lanes. The primary key serializes concurrent writers.
@@ -377,7 +387,7 @@ async function api(req,db,limit) {
         const event=JSON.parse(row.payload)
         apply(scope==='shared'?shared:personal,event)
         versions[scope]=row.version
-        if(get && row.version>cursor(scope)) changes.push({scope,version:row.version,stamp:row.stamp,event})
+        if(get && !url.searchParams.has("snapshot") && row.version>cursor(scope)) changes.push({scope,version:row.version,stamp:row.stamp,event})
       }
     } while(batch.length===100)
   }

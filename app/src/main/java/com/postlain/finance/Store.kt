@@ -1,0 +1,144 @@
+package com.postlain.finance
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.work.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.*
+import javax.crypto.spec.*
+
+fun json(vararg fields: Pair<String,Any>) = JSONObject().apply {
+    fields.forEach { put(it.first,it.second) }
+}
+class ApiError(val status:Int, val reason:String): Exception(reason)
+
+class Store(context:Context) {
+    private val ctx=context.applicationContext
+    private val prefs=ctx.getSharedPreferences("vault",Context.MODE_PRIVATE)
+    companion object { private val lock=Any() }
+    private fun key():SecretKey {
+        val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return ks.getKey("finance",null) as? SecretKey ?:
+            KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
+                init(KeyGenParameterSpec.Builder("finance",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
+            }.generateKey()
+    }
+    fun read():JSONObject = synchronized(lock) {
+        val encoded=prefs.getString("state",null) ?: return@synchronized JSONObject()
+        val data=Base64.decode(encoded,Base64.NO_WRAP)
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,data,0,12))
+        JSONObject(String(cipher.doFinal(data,12,data.size-12),Charsets.UTF_8))
+    }
+    private fun save(s:JSONObject) {
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        val bytes=cipher.iv+cipher.doFinal(s.toString().toByteArray())
+        check(prefs.edit().putString("state",Base64.encodeToString(bytes,Base64.NO_WRAP)).commit())
+    }
+    private fun proof(login:String,password:String):String {
+        val spec=PBEKeySpec(password.toCharArray(),("postlain-finance-v1/"+login).toByteArray(),600000,256)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec)
+            .encoded.joinToString("") { "%02x".format(it.toInt() and 255) } } finally { spec.clearPassword() }
+    }
+    private fun api(path:String,s:JSONObject,body:JSONObject?=null):JSONObject {
+        val c=URL("https://postlain-finance.postlain-music.workers.dev/"+path).openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects=false
+            c.connectTimeout=10000
+            c.readTimeout=20000
+            if(s.has("session")) c.setRequestProperty("Authorization","Bearer "+s.getString("session"))
+            if(body!=null) {
+                c.requestMethod="POST"
+                c.doOutput=true
+                c.setRequestProperty("Content-Type","application/json")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val code=c.responseCode
+            if(code!=200) {
+                val reason=runCatching { JSONObject(c.errorStream.bufferedReader().use { it.readText() }).optString("error") }.getOrDefault("")
+                throw ApiError(code,reason)
+            }
+            return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        } finally { c.disconnect() }
+    }
+    fun login(name:String,password:String,code:String,next:String="") = synchronized(lock) {
+        val old=read()
+        require(old.optString("login",name)==name || !old.has("session"))
+        val b=json("login" to name,"proof" to proof(name,password))
+        if(code.isNotBlank()) b.put("code",code.trim())
+        if(next.isNotEmpty()) b.put("next",proof(name,next))
+        val result=api(if(next.isEmpty()) "login" else "password",JSONObject(),b)
+        val s=if(old.optString("login")==name) old else JSONObject()
+        save(s.put("session",result.getString("session")).put("login",name))
+        sync()
+    }
+    fun logout() = synchronized(lock) {
+        val s=read()
+        check((s.optJSONArray("queue")?.length()?:0)==0)
+        try { api("logout",s,JSONObject()) } catch(e:ApiError){ if(e.status!=401) throw e }
+        save(JSONObject())
+    }
+    private fun schedule() {
+        val req=OneTimeWorkRequestBuilder<Upload>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("outbox",ExistingWorkPolicy.APPEND_OR_REPLACE,req)
+    }
+    fun send(b:JSONObject) = synchronized(lock) {
+        val s=read()
+        val scope=b.optString("scope","shared")
+        val base=s.getJSONObject("data").getJSONObject("versions").getInt(scope)
+        b.put("scope",scope).put("nonce",UUID.randomUUID().toString()).put("base",base)
+        if(b.getString("op")=="put" && !b.has("id")){
+            val q=s.optJSONArray("queue")?:JSONArray()
+            save(s.put("queue",q.put(b)))
+            schedule()
+        } else {
+            check((s.optJSONArray("queue")?.length()?:0)==0)
+            api("write",s,b)
+        }
+        sync()
+    }
+    fun sync():Unit = synchronized(lock) {
+        val s=read()
+        if(!s.has("session")) return@synchronized
+        val q=s.optJSONArray("queue")?:JSONArray()
+        fun refresh():JSONObject {
+            val data=api("sync?snapshot=1",s)
+            save(s.put("data",data))
+            return data
+        }
+        while(q.length()>0){
+            val row=q.getJSONObject(0)
+            // Retry the exact body first. Rebase only an uncommitted insertion.
+            try { api("write",s,row) } catch(e:ApiError){
+                if(e.reason!="refresh_required") throw e
+                val version=refresh().getJSONObject("versions").getInt(row.getString("scope"))
+                row.put("base",version)
+                save(s)
+                api("write",s,row)
+            }
+            q.remove(0)
+            save(s)
+        }
+        refresh()
+        Unit
+    }
+}
+class Upload(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
+    override suspend fun doWork():Result=withContext(Dispatchers.IO){
+        try { Store(applicationContext).sync(); Result.success() }
+        catch(e:ApiError){ if(e.status==401 || e.status==400) Result.failure() else Result.retry() }
+        catch(e:Exception){ Result.retry() }
+    }
+}

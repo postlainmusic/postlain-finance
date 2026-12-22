@@ -17,10 +17,15 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Build and verify APK
+        run: |
+          gradle :app:assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk POSTLAIN-Finance-0.2.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose POSTLAIN-Finance-0.2.0.apk
+          sha256sum POSTLAIN-Finance-0.2.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: postlain-finance-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: postlain-finance-apk
+          path: POSTLAIN-Finance-0.2.0.apk
           if-no-files-found: error
+

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {randomBytes,randomUUID} from 'node:crypto'
+import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import worker,{report} from './worker.mjs'
@@ -7,6 +7,7 @@ const live=process.argv.includes('--live')
 const url='https://postlain-finance.postlain-music.workers.dev'
 const sqlite=new DatabaseSync(':memory:')
 sqlite.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'))
+sqlite.exec(readFileSync(new URL('./accounts.sql',import.meta.url),'utf8'))
 const DB={prepare(sql){
   const stmt=sqlite.prepare(sql)
   function bind(...values){
@@ -16,7 +17,7 @@ const DB={prepare(sql){
   return {...bind(),bind}
 }}
 const key=()=>randomBytes(32).toString('hex')
-const A=key(),B=key(),C=key()
+const C=key()
 async function call(k,path,body,status=200){
   const req=new Request(url+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+k,
     'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
@@ -25,15 +26,24 @@ async function call(k,path,body,status=200){
   assert.equal(r.status,status,path+' '+(body?.op??'')+' '+r.status+' '+(result.error??''))
   return result
 }
-assert.equal((await call(A,'/health')).ok,1)
-await call(A,'/sync',null,401)
-for(const k of [A,B,C]) await call(k,'/register',{})
-await call(A,'/family',{})
-const invite=await call(A,'/invite',{})
-await call(B,'/join',invite)
-await call(C,'/join',invite,403)
-await call(C,'/sync',null,403)
-console.log('PASS registration, isolation and single-use invite')
+assert.equal((await call(C,'/health')).ok,1)
+await call(C,'/sync',null,401)
+await call(C,'/register',{},404)
+if(live) {
+  await call(C,'/login',{login:'husband',proof:C,code:'invalid'},401)
+  console.log('PASS live closed registration and unauthorized access')
+  process.exit(0)
+}
+async function activate(login,proof){
+  const code=key()
+  sqlite.prepare('UPDATE accounts SET activation=? WHERE login=?').run(createHash('sha256').update(code).digest('hex'),login)
+  await call(C,'/login',{login,proof,code:'wrong'},401)
+  const result=await call(C,'/login',{login,proof,code})
+  await call(C,'/login',{login,proof,code},409)
+  return result.session
+}
+const proof=key(),A=await activate('husband',key()),B=await activate('wife',proof)
+console.log('PASS fixed accounts and one-time activation')
 let base=0
 async function write(k,op,fields={},status=200){
   const body={base,scope:'shared',nonce:randomUUID(),op,...fields}
@@ -88,17 +98,19 @@ assert.equal(s.cycles[0].end,'2026-03-05')
 assert.equal(s.cycles[1].plan.gap,2000000)
 assert.deepEqual(s.reports,(await sync(A)).reports)
 assert.equal((await call(B,'/sync?shared='+base)).changes.length,0)
-const newKey=key()
-await call(B,'/rotate',{key:newKey})
+const next=key()
+const newKey=(await call(B,'/password',{login:'wife',proof,next})).session
 await call(B,'/sync',null,401)
+await call(C,'/login',{login:'wife',proof},401)
+const another=(await call(C,'/login',{login:'wife',proof:next})).session
+await call(another,'/logout',{})
+await call(another,'/sync',null,401)
 assert.equal((await sync(newKey)).by,'B')
 console.log('PASS overspend, zero income, rollover, sync cursors and key rotation',live?'live':'local')
 
 if(!live){
-  const X=key(),Y=key()
-  for(const k of [X,Y]) await call(k,'/register',{})
-  await call(X,'/family',{})
-  await call(Y,'/join',await call(X,'/invite',{}))
+  sqlite.exec('DELETE FROM events')
+  const X=A,Y=newKey
   base=0
   await write(X,'salary',{value:25000000,date:'2026-01-30'})
   await write(Y,'salary',{value:15000000,date:'2026-02-05'})
