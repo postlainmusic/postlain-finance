@@ -126,6 +126,45 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
     }
 }
 
+@Composable fun UsSpace(data:JSONObject,go:(Int)->Unit){
+    val shared=lifeRows(data).filter{it.scope=="shared"}
+    val now=today()
+    val relationship=shared.filter{it.item.optString("domain")=="relationship"}
+    val goals=shared.filter{it.item.optString("domain")=="goals"}
+    val upcoming=shared.filter{!it.item.optBoolean("done")&&dueDay(it.item).isNotBlank()&&dueDay(it.item)>=now}.sortedBy{dueDay(it.item)}.take(4)
+    Form{
+        AuraEyebrow("Us")
+        Text("Chúng ta",style=MaterialTheme.typography.displayLarge)
+        Text("Những thứ cần cùng nhau, ở cùng một chỗ.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Surface(onClick={go(25)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.weight(1f)){
+                Column(Modifier.padding(16.dp)){AuraEyebrow("Kỷ niệm");Text(relationship.size.toString(),fontSize=34.sp,fontWeight=FontWeight.Medium);Text("khoảnh khắc & kế hoạch",fontSize=12.sp)}
+            }
+            Surface(onClick={go(26)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.weight(1f)){
+                Column(Modifier.padding(16.dp)){AuraEyebrow("Mục tiêu");Text(goals.count{!it.item.optBoolean("done")}.toString(),fontSize=34.sp,fontWeight=FontWeight.Medium);Text("đang cùng theo đuổi",fontSize=12.sp)}
+            }
+        }
+        AuraSection("Sắp tới")
+        if(upcoming.isEmpty())AuraEmpty("Lịch chung đang thoáng","Thêm một kế hoạch, việc nhà hoặc buổi hẹn để hai người cùng thấy.","Thêm kế hoạch"){go(25)}
+        upcoming.forEach{row->
+            Row(Modifier.fillMaxWidth().clickable{go(lifeTarget(row.item.optString("domain")))}.padding(vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+                Text(dueDay(row.item).takeLast(5),Modifier.width(58.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)){Text(row.item.optString("name"),fontWeight=FontWeight.Medium);Text(spaces.firstOrNull{it.key==row.item.optString("domain")}?.title?:"Chung",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                Icon(Icons.Rounded.ChevronRight,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+        }
+        AuraSection("Không gian chung")
+        listOf(25,26,21,20,24,28).mapNotNull{id->spaces.firstOrNull{it.tab==id}}.forEach{sp->
+            Row(Modifier.fillMaxWidth().clickable{go(sp.tab)}.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(sp.icon,null,Modifier.size(22.dp))
+                Column(Modifier.weight(1f).padding(horizontal=14.dp)){Text(sp.title,fontWeight=FontWeight.SemiBold);Text(sp.sub,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                Icon(Icons.Rounded.ChevronRight,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 @Composable fun SpaceIndex(go:(Int)->Unit){
     var q by rememberSaveable{mutableStateOf("")}
     fun norm(s:String)=java.text.Normalizer.normalize(s.lowercase().replace('đ','d'),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
@@ -188,8 +227,9 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
     val list=all.map{it.item}.filter{filter==0||filter==1&&!it.optBoolean("done")||filter==2&&it.optBoolean("done")}
         .sortedWith(compareBy<JSONObject>{it.optBoolean("done")}.thenBy{dueDay(it).ifBlank{"9999"}}.thenBy{it.optString("time")})
     Form{
+        AuraEyebrow(sp.key)
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text(sp.title,Modifier.weight(1f),fontSize=29.sp,fontWeight=FontWeight.SemiBold)
+            Text(sp.title,Modifier.weight(1f),style=MaterialTheme.typography.headlineLarge)
             FilledIconButton(onClick={editor=null;show=true}){Icon(Icons.Rounded.Add,"Thêm")}
         }
         Choices(listOf("Gia đình","Riêng tôi"),scope){scope=it}
@@ -213,12 +253,7 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
         }
         Choices(listOf("Tất cả","Chưa xong","Đã xong"),filter){filter=it}
         if(status.isNotBlank())Text(status,fontSize=13.sp)
-        if(list.isEmpty()){
-            Spacer(Modifier.height(24.dp))
-            Icon(sp.icon,null,Modifier.size(39.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Chưa có nội dung",fontWeight=FontWeight.Medium)
-            TextButton(onClick={editor=null;show=true}){Text("Thêm đầu tiên")}
-        }
+        if(list.isEmpty())AuraEmpty("Chưa có gì ở đây","Thêm mục đầu tiên, POSTLAIN sẽ đưa nó vào đúng ngữ cảnh khi cần.","Thêm đầu tiên"){editor=null;show=true}
         list.forEach{v->
             val mine=v.optString("by")==by
             val canDone=mine||myItem(v,by)

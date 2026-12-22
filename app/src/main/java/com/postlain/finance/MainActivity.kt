@@ -191,6 +191,7 @@ class MainActivity:ComponentActivity(){
                             tab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
                             tab==30 -> TodaySpace(data,state,goto,entry)
                             tab==32 -> ReminderSettings()
+                            tab==25 -> UsSpace(data,goto)
                             spaces.any{it.tab==tab && it.key!="finance"} -> key(tab){LifeModule(spaces.first{it.tab==tab},data,busy,write,entry,goto)}
                             tab==1 -> Ledger(data,queue,busy,write,entry)
                             tab==2 -> drafts.SaveableStateProvider(seed.hashCode()) { Quick(data,seed,busy){b->
