@@ -83,7 +83,7 @@ import java.time.DayOfWeek
                     Text("Đã góp "+v.money("saved"))
                 }
                 if(!v.isNull("due"))TextButton(onClick={
-                    val d=LocalDate.parse(v.getString("due")).atTime(9,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val d=LocalDate.parse(v.getString("due")).atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant().toEpochMilli()
                     runCatching {ctx.startActivity(Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
                         .putExtra(CalendarContract.Events.TITLE,n).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,d).putExtra(CalendarContract.EXTRA_EVENT_END_TIME,d+1800000))}
                 }){Text("Thêm vào lịch · "+v.optString("due"))}

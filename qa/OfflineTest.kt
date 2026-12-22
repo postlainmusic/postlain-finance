@@ -26,7 +26,12 @@ class OfflineTest {
         check(Reminders.quiet(23,22,7))
         check(Reminders.quiet(6,22,7))
         check(!Reminders.quiet(12,22,7))
-        check(spaces.size==12)
+        check(spaces.size==11)
+        check(banks.size>=14)
+        check(parseBankNotification("com.VCB","Mã OTP của bạn là 123456 -100000 đ",null,"k1",1000L)==null)
+        check(parseBankNotification("com.VCB","Biến động -500.000 đ",null,"k2",1000L)?.optLong("value")==500000L)
+        check(parseSmartCapture("phở 45k hôm qua momo riêng").let{it.mode=="tx" && it.amount==45000L && it.scope=="personal" && it.wallet=="MoMo"})
+        check(parseSmartCapture("uống nước 8h").let{it.mode=="life" && it.domain=="health" && it.time=="08:00"})
     }
     @Test fun lostResponseAndRestart(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext

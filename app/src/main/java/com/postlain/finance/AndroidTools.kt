@@ -9,7 +9,7 @@ import android.service.notification.*
 import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.*
-import java.time.LocalDate
+import org.json.JSONObject
 
 fun quick(ctx:Context,kind:String)=Intent(ctx,MainActivity::class.java)
     .setAction("finance."+kind).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -36,22 +36,87 @@ class QuickTile:TileService(){
         else startActivityAndCollapse(quick(this,"spend"))
     }
 }
-val banks=mapOf("com.mservice.momotransfer" to "MoMo","com.mbmobile" to "MB",
-    "com.VCB" to "Vietcombank","vn.com.techcombank.bb.app" to "Techcombank","com.vnpay.bidv" to "BIDV")
+
+// 14 major Vietnamese banks & e-wallets
+val banks=mapOf(
+    "com.mservice.momotransfer" to "MoMo",
+    "vn.com.vng.zalopay" to "ZaloPay",
+    "com.shopee.vn" to "ShopeePay",
+    "com.mbmobile" to "MB",
+    "com.VCB" to "Vietcombank",
+    "vn.com.techcombank.bb.app" to "Techcombank",
+    "com.vnpay.bidv" to "BIDV",
+    "com.vietinbank.ipay" to "VietinBank",
+    "mobile.acb.com.vn" to "ACB",
+    "com.vnpay.vpbankonline" to "VPBank",
+    "com.tpb.mb.gprsandroid" to "TPBank",
+    "com.sacombank.ewallet" to "Sacombank",
+    "com.vnpay.Agribank3g" to "Agribank",
+    "xyz.be.cake" to "Cake"
+)
+
+private val otpGuardRegex=Regex("(?i)otp|xác thực|mã bảo mật|verification|pin|password|mật khẩu|smartotp|mã đăng nhập")
+private val bankAmountRegex=Regex("""(?i)([+-]|giảm|tăng|trừ|nhận|biến động)\s*([0-9][0-9.,]*)\s*(?:đ|vnd|₫)""")
+
+fun parseBankNotification(pkg:String, text:String?, bigText:String?, keyHash:String, postTime:Long):JSONObject?{
+    val name=banks[pkg]?:return null
+    val raw=listOfNotNull(bigText,text).firstOrNull{it.isNotBlank()}?.take(800)?:return null
+    if(otpGuardRegex.containsMatchIn(raw)) return null
+    val found=bankAmountRegex.find(raw)?:return null
+    val amount=parseAmount(found.groupValues[2])?:return null
+    val marker=found.groupValues[1].lowercase()
+    val income=marker in listOf("+","tăng","nhận")
+    return json(
+        "account" to name,
+        "value" to amount,
+        "date" to today(),
+        "kind" to if(income)"income" else "expense",
+        "postTime" to postTime,
+        "key" to "$keyHash-$postTime"
+    )
+}
+
+/**
+ * Detects likely internal transfers (e.g., VCB -500k and MoMo +500k within 5 minutes).
+ */
+fun detectTransferPair(hints:List<JSONObject>, candidate:JSONObject):JSONObject?{
+    val value=candidate.optLong("value")
+    val kind=candidate.optString("kind")
+    val account=candidate.optString("account")
+    val ts=candidate.optLong("postTime",0L)
+    if(value<=0L || ts<=0L) return null
+    return hints.lastOrNull{other->
+        other.optLong("value")==value &&
+        other.optString("account")!=account &&
+        other.optString("kind")!=kind &&
+        kotlin.math.abs(ts-other.optLong("postTime",0L))<=300_000L
+    }
+}
+
 class BankListener:NotificationListenerService(){
     private val io=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     override fun onDestroy(){ io.cancel();super.onDestroy() }
     override fun onNotificationPosted(n:StatusBarNotification){
-        val name=banks[n.packageName]?:return
-        val raw=n.notification.extras?.getCharSequence("android.text")?.toString()?.take(500)?:return
-        if(Regex("(?i)otp|xác thực|mã bảo mật|verification|pin|password|mật khẩu").containsMatchIn(raw))return
-        val found=Regex("""(?i)([+-]|giảm|tăng|trừ|nhận)\s*([0-9][0-9.,]*)\s*(?:đ|vnd|₫)""").find(raw)?:return
-        val amount=parseAmount(found.groupValues[2])?:return
-        val income=found.groupValues[1].lowercase() in listOf("+","tăng","nhận")
-        io.launch { runCatching {Store(applicationContext).hint(json("account" to name,"value" to amount,
-            "date" to today(),"kind" to if(income)"income" else "expense","key" to (n.key.hashCode().toString()+"-"+n.postTime))) } }
+        val extras=n.notification.extras?:return
+        val text=extras.getCharSequence("android.text")?.toString()
+        val bigText=extras.getCharSequence("android.bigText")?.toString()
+        val hint=parseBankNotification(n.packageName,text,bigText,n.key.hashCode().toString(),n.postTime)?:return
+        io.launch {
+            runCatching {
+                val store=Store(applicationContext)
+                val existing=store.read().optJSONArray("hints").rows()
+                val pair=detectTransferPair(existing,hint)
+                if(pair!=null){
+                    val fromAcc=if(hint.optString("kind")=="expense") hint.optString("account") else pair.optString("account")
+                    val toAcc=if(hint.optString("kind")=="income") hint.optString("account") else pair.optString("account")
+                    hint.put("kind","transfer").put("account",fromAcc).put("to",toAcc).put("pairedTransfer",true)
+                }
+                store.hint(hint)
+            }
+        }
     }
 }
+
 fun parseAmount(text:String):Long? {
     if(text.length>120)return null
     val lower=text.lowercase().trim()
@@ -86,7 +151,12 @@ fun parseAmount(text:String):Long? {
         return Regex("""[+-]?\d+""").findAll(clean.replace(" ","")).sumOf{it.value.toLong()}.takeIf{it in 1..1000000000000L}
     return null
 }
-fun categoryFor(text:String)=mapOf("Ăn uống" to "cơm|ăn|cafe|cà phê|đi chợ|phở",
-    "Đi lại" to "xăng|xe|grab|taxi","Tiền nhà" to "tiền nhà|thuê nhà","Thưởng" to "thưởng",
-    "Mua sắm" to "mua|shopee").entries.firstOrNull {Regex(it.value).containsMatchIn(text.lowercase())}?.key
 
+fun categoryFor(text:String)=mapOf(
+    "Ăn uống" to "cơm|ăn|cafe|cà phê|trà sữa|đi chợ|phở|bún|bánh",
+    "Đi lại" to "xăng|xe|grab|taxi|be |gửi xe|vé tàu|vé máy bay",
+    "Tiền nhà" to "tiền nhà|thuê nhà|điện|nước|internet|wifi",
+    "Sức khỏe" to "thuốc|khám|bệnh viện|nha sĩ|gym|chạy",
+    "Thưởng" to "thưởng|lương|hoàn tiền",
+    "Mua sắm" to "mua|shopee|lazada|tiki|siêu thị"
+).entries.firstOrNull {Regex(it.value).containsMatchIn(text.lowercase())}?.key

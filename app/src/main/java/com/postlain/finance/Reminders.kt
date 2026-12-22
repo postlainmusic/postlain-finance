@@ -7,12 +7,21 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.work.*
+import com.postlain.finance.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.*
@@ -39,22 +48,45 @@ object Reminders {
         if(data.optString("today")!=now.toLocalDate().toString())return
         val key=now.toLocalDate().toString()+":"+state.optString("login")
         val sent=if(p.getString("day","")==key)p.getString("sent","")!!.split(",").filter{it.isNotEmpty()}.toMutableSet() else mutableSetOf()
-        val advice=data.optJSONArray("advice").rows().filter{it.optInt("priority")>0}
+        val onlyImportant=p.getBoolean("importantOnly",false)
+        val minPriority=if(onlyImportant) 2 else 1
+        val advice=data.optJSONArray("insights").rows().ifEmpty { data.optJSONArray("advice").rows() }
+            .filter{it.optInt("priority")>=minPriority}
         val next=advice.firstOrNull{a->
             val target=a.optInt("target")
-            val finance=target in listOf(1,3,7,8,14,19)
+            val domain=a.optString("domain")
+            val enabledGroup=when{
+                domain=="finance" || target in listOf(1,3,7,8,14,19) -> p.getBoolean("finance",true)
+                domain=="health" || target==22 -> p.getBoolean("health",true)
+                domain=="career" || target==23 -> p.getBoolean("career",true)
+                else -> p.getBoolean("life",true)
+            }
             val timeOk=if(a.optString("id").startsWith("due-")) {
                 val row=lifeRows(data).firstOrNull{"due-"+it.item.optString("id")==a.optString("id")}?.item
                 row==null || dueDay(row)<now.toLocalDate().toString() || dueDay(row)==now.toLocalDate().toString() && (row.optString("time").isBlank()||row.optString("time")<=now.toLocalTime().toString().take(5))
             } else true
-            timeOk && p.getBoolean(if(finance)"finance" else "life",true) && a.optString("id").hashCode().toString() !in sent
+            timeOk && enabledGroup && a.optString("id").hashCode().toString() !in sent
         }?:return
-        if(sent.size>=3)return
+        if(sent.size>=4)return
         val manager=ctx.getSystemService(NotificationManager::class.java)
         if(!manager.areNotificationsEnabled())return
-        manager.createNotificationChannel(NotificationChannel(channel,"Nhắc nhở cuộc sống",NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(channel,"Nhắc nhở thông minh",NotificationManager.IMPORTANCE_DEFAULT))
         val intent=PendingIntent.getActivity(ctx,123,Intent(ctx,MainActivity::class.java).setAction("life.advice").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        manager.notify(900+sent.size,Notification.Builder(ctx,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("POSTLAIN Life").setContentText("Có việc cần xem trong ứng dụng").setVisibility(Notification.VISIBILITY_SECRET).setContentIntent(intent).setAutoCancel(true).build())
+        val publicVer=Notification.Builder(ctx,channel)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("POSTLAIN Life")
+            .setContentText("Có nhắc nhở mới cần xem.")
+            .build()
+        val notif=Notification.Builder(ctx,channel)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(next.optString("title").ifBlank{"POSTLAIN Life"})
+            .setContentText(next.optString("body").ifBlank{next.optString("detail").ifBlank{"Có việc cần xem trong ứng dụng"}})
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVer)
+            .setContentIntent(intent)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(900+sent.size,notif)
         sent.add(next.optString("id").hashCode().toString())
         p.edit().putString("day",key).putString("sent",sent.joinToString(",")).apply()
     }
@@ -67,27 +99,99 @@ class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         }.fold({Result.success()},{Result.retry()})
     }
 }
-@Composable fun ReminderSettings(){
+@Composable fun ReminderSettings(data:org.json.JSONObject?=null){
     val ctx=LocalContext.current
-    val p=Reminders.prefs(ctx)
-    var enabled by remember{mutableStateOf(p.getBoolean("enabled",false)&&Reminders.allowed(ctx))}
-    var finance by remember{mutableStateOf(p.getBoolean("finance",true))}
-    var life by remember{mutableStateOf(p.getBoolean("life",true))}
-    var start by remember{mutableIntStateOf(p.getInt("start",22))}
-    var end by remember{mutableIntStateOf(p.getInt("end",7))}
-    fun set(on:Boolean){enabled=on;p.edit().putBoolean("enabled",on).apply();Reminders.schedule(ctx)}
+    val p=LocalGlassPalette.current
+    val prefs=Reminders.prefs(ctx)
+    var enabled by remember{mutableStateOf(prefs.getBoolean("enabled",false)&&Reminders.allowed(ctx))}
+    var finance by remember{mutableStateOf(prefs.getBoolean("finance",true))}
+    var life by remember{mutableStateOf(prefs.getBoolean("life",true))}
+    var career by remember{mutableStateOf(prefs.getBoolean("career",true))}
+    var health by remember{mutableStateOf(prefs.getBoolean("health",true))}
+    var importantOnly by remember{mutableStateOf(prefs.getBoolean("importantOnly",false))}
+    var start by remember{mutableIntStateOf(prefs.getInt("start",22))}
+    var end by remember{mutableIntStateOf(prefs.getInt("end",7))}
+    fun set(on:Boolean){enabled=on;prefs.edit().putBoolean("enabled",on).apply();Reminders.schedule(ctx)}
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){set(it)}
+    val quietPresets=listOf(Triple("22:00 – 07:00",22,7),Triple("23:00 – 06:30",23,6),Triple("21:30 – 07:00",21,7),Triple("Tắt",0,0))
+    val alerts=data?.optJSONArray("insights").rows().ifEmpty { data?.optJSONArray("advice").rows() }.filter{it.optInt("priority")>0}.take(6)
+
     Form{
-        Heading("Nhắc nhở")
-        Row(verticalAlignment=Alignment.CenterVertically){Switch(enabled,{if(it&&!Reminders.allowed(ctx)&&Build.VERSION.SDK_INT>=33)request.launch(Manifest.permission.POST_NOTIFICATIONS)else set(it)});Text("  Bật thông báo")}
-        Row(verticalAlignment=Alignment.CenterVertically){Switch(finance,{finance=it;p.edit().putBoolean("finance",it).apply()});Text("  Tài chính")}
-        Row(verticalAlignment=Alignment.CenterVertically){Switch(life,{life=it;p.edit().putBoolean("life",it).apply()});Text("  Cuộc sống")}
-        Text("Giờ yên tĩnh (giờ Việt Nam)")
-        Text("Từ "+start+":00")
-        Slider(value=start.toFloat(),onValueChange={start=it.toInt();p.edit().putInt("start",start).apply()},valueRange=0f..23f,steps=22)
-        Text("Đến "+end+":00")
-        Slider(value=end.toFloat(),onValueChange={end=it.toInt();p.edit().putInt("end",end).apply()},valueRange=0f..23f,steps=22)
-        Text("Tối đa ba thông báo mỗi ngày, không hiện nội dung riêng tư trên màn hình khóa. Android có thể trì hoãn lịch nền.")
-        OutlinedButton(onClick={WorkManager.getInstance(ctx).enqueueUniqueWork("life-check",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<ReminderWorker>().build())}){Text("Kiểm tra ngay")}
+        AuraEyebrow("AMBIENT RELEVANCE")
+        Heading("Nhắc nhở thông minh")
+        GlassCard(elevated=true,radius=22.dp){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("Bật thông báo",fontWeight=FontWeight.SemiBold,color=p.ink)
+                    Text("Ẩn chi tiết trên màn khóa, hiện rõ khi mở máy.",fontSize=12.sp,color=p.inkMuted)
+                }
+                Switch(enabled,{if(it&&!Reminders.allowed(ctx)&&Build.VERSION.SDK_INT>=33)request.launch(Manifest.permission.POST_NOTIFICATIONS)else set(it)})
+            }
+            HorizontalDivider(Modifier.padding(vertical=8.dp),color=p.divider)
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("Chỉ việc thật sự quan trọng",fontWeight=FontWeight.Medium,color=p.ink)
+                    Text("Lọc bớt thông báo nhẹ để tránh làm phiền.",fontSize=12.sp,color=p.inkMuted)
+                }
+                Switch(importantOnly,{importantOnly=it;prefs.edit().putBoolean("importantOnly",it).apply()})
+            }
+        }
+
+        GlassCard(radius=22.dp){
+            AuraEyebrow("Nhóm theo dõi")
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                GlassPill("Tài chính",finance,{finance=!finance;prefs.edit().putBoolean("finance",finance).apply()})
+                GlassPill("Cuộc sống",life,{life=!life;prefs.edit().putBoolean("life",life).apply()})
+                GlassPill("Công việc",career,{career=!career;prefs.edit().putBoolean("career",career).apply()},accent=p.gold)
+                GlassPill("Sức khỏe",health,{health=!health;prefs.edit().putBoolean("health",health).apply()},accent=p.gold)
+            }
+        }
+
+        GlassCard(radius=22.dp){
+            AuraEyebrow("Giờ yên tĩnh (Việt Nam)")
+            Spacer(Modifier.height(4.dp))
+            Text(if(start==end)"Đang tắt giờ yên tĩnh" else "Từ %02d:00 đến %02d:00".format(start,end),fontWeight=FontWeight.SemiBold,color=p.ink)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                quietPresets.forEach{(label,s,e)->
+                    GlassPill(label,start==s&&end==e,{start=s;end=e;prefs.edit().putInt("start",s).putInt("end",e).apply()})
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Chỉnh nhanh giờ bắt đầu / kết thúc",fontSize=12.sp,color=p.inkMuted)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                listOf(21,22,23,0).forEach{h->
+                    GlassPill("Từ ${h}h",start==h,{start=h;prefs.edit().putInt("start",h).apply()})
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                listOf(5,6,7,8).forEach{h->
+                    GlassPill("Đến ${h}h",end==h,{end=h;prefs.edit().putInt("end",h).apply()},accent=p.gold)
+                }
+            }
+        }
+
+        if(alerts.isNotEmpty()){
+            AuraSection("Gợi ý đáng chú ý hiện tại")
+            alerts.forEach{a->
+                GlassCard(radius=18.dp){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(a.optString("title"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=p.ink)
+                        if(a.has("score")) GlassBadge("${a.optInt("score")} điểm",if(a.optInt("priority")>=3)p.coral else p.gold)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(a.optString("body").ifBlank{a.optString("detail")},fontSize=13.sp,color=p.inkMuted)
+                }
+            }
+        }
+
+        OutlinedButton(onClick={WorkManager.getInstance(ctx).enqueueUniqueWork("life-check",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<ReminderWorker>().build())},modifier=Modifier.fillMaxWidth()){
+            Icon(Icons.Rounded.NotificationsActive,null,Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Kiểm tra nhắc nhở ngay")
+        }
     }
 }

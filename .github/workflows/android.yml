@@ -76,7 +76,7 @@ jobs:
       - name: Isolate emulator from production
         run: |
           sudo chown "$(whoami)" /dev/kvm
-          sed -i 's|https://postlain-finance.postlain-music.workers.dev|http://127.0.0.1:9887|' app/src/main/java/com/postlain/finance/Store.kt
+          echo 'apiBaseUrl=http://127.0.0.1:9887' >> gradle.properties
           sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
           mkdir -p app/src/androidTest/java/com/postlain/finance
           cp qa/OfflineTest.kt app/src/androidTest/java/com/postlain/finance/

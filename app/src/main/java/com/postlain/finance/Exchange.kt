@@ -49,10 +49,10 @@ private fun pdf(out:OutputStream,rows:List<JSONObject>,title:String){
             val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,i+1).create())
             val c=page.canvas
             paint.textSize=17f
-            paint.color=0xff103bc4.toInt()
-            c.drawText("POSTLAIN   /   "+title,26f,42f,paint)
+            paint.color=0xff155e43.toInt()
+            c.drawText("POSTLAIN LIFE  /  "+title,26f,42f,paint)
             paint.textSize=11f
-            paint.color=0xff102038.toInt()
+            paint.color=0xff121518.toInt()
             c.drawText("Ngày                  Loại                  Ví                        Danh mục                              Số tiền",26f,80f,paint)
             rows.subList(i*30,minOf(rows.size,i*30+30)).forEachIndexed{index,t->
                 val y=106f+index*23f
@@ -90,9 +90,23 @@ private fun pdf(out:OutputStream,rows:List<JSONObject>,title:String){
     }
     val book=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){save(it,true)}
     val print=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){save(it,false)}
+    val backup=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+        if(uri==null)return@rememberLauncherForActivityResult
+        status="Đang sao lưu…"
+        scope.launch{
+            status=withContext(Dispatchers.IO){
+                runCatching{
+                    val data=Store(ctx).exportBackup()
+                    requireNotNull(ctx.contentResolver.openOutputStream(uri)).bufferedWriter().use{it.write(data.toString(2))}
+                    "Đã sao lưu JSON"
+                }.getOrDefault("Không sao lưu được")
+            }
+        }
+    }
     Row{
-        TextButton(onClick={book.launch("Finance-$title.xlsx")}){Text("Xuất Excel")}
-        TextButton(onClick={print.launch("Finance-$title.pdf")}){Text("Xuất PDF")}
+        TextButton(onClick={book.launch("Postlain-$title.xlsx")}){Text("Xuất Excel")}
+        TextButton(onClick={print.launch("Postlain-$title.pdf")}){Text("Xuất PDF")}
+        TextButton(onClick={backup.launch("Postlain-backup-$title.json")}){Text("Sao lưu JSON")}
     }
     if(status.isNotEmpty())Text(status)
 }
