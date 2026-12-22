@@ -164,7 +164,7 @@ class MainActivity:ComponentActivity(){
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp)){
                         Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             if((tab>=5 || tab==2) && unlocked && logged && tab!=18 && tab!=19) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
-                            Column(Modifier.weight(1f)){Text("POSTLAIN",fontWeight=FontWeight.Bold,letterSpacing=1.6.sp,fontSize=11.sp,maxLines=1);if(logged&&unlocked)Text(role(name),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                            Column(Modifier.weight(1f)){Text("POSTLAIN LIFE",fontWeight=FontWeight.Bold,letterSpacing=1.35.sp,fontSize=11.sp,maxLines=1);if(logged&&unlocked)Text(role(name),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                             if(logged && unlocked){
                                 IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm")}
                                 IconButton(onClick={tab=32}){Icon(Icons.Rounded.NotificationsNone,"Nhắc nhở")}
