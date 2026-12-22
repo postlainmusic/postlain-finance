@@ -1,3 +1,5 @@
+import {evaluateRelevance, enhanceWithAI, computeCoupleFairness} from './intelligence.mjs'
+
 // All amounts are whole VND. Basis points and proportional amounts round down.
 const sum = xs => xs.reduce((a,b) => a+b,0)
 const pos = n => Math.max(n,0)
@@ -133,7 +135,7 @@ function plan(input,salaries) {
     personal:{A:A-a,B:B-shared+a}, approvals:[]}
 }
 function state() {
-  return {cycles:[],pending:{},draft:null,records:new Map(),trash:new Map(),entries:new Map(),refs:new Set()}
+  return {cycles:[],pending:{},draft:null,records:new Map(),recordTrash:new Map(),trash:new Map(),entries:new Map(),refs:new Set()}
 }
 const active=s=>s.cycles.at(-1)
 function apply(s,e) {
@@ -152,8 +154,22 @@ function apply(s,e) {
         s.draft=null
       }
       break
-    case 'record': s.records.set(e.id,e.record); break
-    case 'remove': s.records.delete(e.id); break
+    case 'record': s.records.set(e.id,e.record); s.recordTrash.delete(e.id); break
+    case 'remove': {
+      const removed=s.records.get(e.id)
+      if(removed) s.recordTrash.set(e.id,{...removed,deleted_at:e.stamp??Date.now()})
+      s.records.delete(e.id)
+      break
+    }
+    case 'restore_record': {
+      const restored=s.recordTrash.get(e.id)
+      if(restored){
+        const {deleted_at,...clean}=restored
+        s.records.set(e.id,clean)
+        s.recordTrash.delete(e.id)
+      }
+      break
+    }
     case 'restore': s.entries.set(e.id,s.trash.get(e.id)); s.trash.delete(e.id); break
     case 'delete': s.trash.set(e.id,s.entries.get(e.id)); s.entries.delete(e.id); break
     case 'put':
@@ -218,6 +234,10 @@ function command(s,x,by,id,personal,today) {
   }
   if(op==='restore'){
     check(s.trash.get(x.id)?.by===by,403,'forbidden')
+    return {op,by,id:x.id}
+  }
+  if(op==='restore_record'){
+    check(s.recordTrash.get(x.id)?.by===by,403,'forbidden')
     return {op,by,id:x.id}
   }
   const old=x.id?s.entries.get(x.id):null
@@ -402,7 +422,7 @@ function view(shared,privateState,by,today) {
       if(t.to) add(t.to,t.value)
       return {...t,cycleId:shared.cycles.find(c=>t.date>=c.start && (!c.end||t.date<c.end))?.id??null}
     })
-    return {rows,records:[...s.records.values()],trash:[...s.trash.values()],accountMovements:Object.fromEntries(accounts)}
+    return {rows,records:[...s.records.values()],recordTrash:[...s.recordTrash.values()],trash:[...s.trash.values()],accountMovements:Object.fromEntries(accounts)}
   }
   const personal=ledger(privateState)
   personal.balance=sum(shared.cycles.map(c=>c.plan.personal[by]))+sum(Object.values(personal.accountMovements))
@@ -430,10 +450,70 @@ function equal(a,b) {
   for(let i=0;i<a.length;i++) diff|=a.charCodeAt(i)^b.charCodeAt(i)
   return diff===0
 }
-async function api(req,db,limit,DOCUMENTS) {
+async function hasV2Tables(db){
+  try {
+    await db.prepare('SELECT 1 FROM transactions LIMIT 1').first()
+    return true
+  } catch { return false }
+}
+async function projectEvent(db,household,lane,version,event,now){
+  try {
+    const q=(sql,...args)=>db.prepare(sql).bind(...args)
+    const stmts=[]
+    if(event.op==='put' && event.entry){
+      const e=event.entry
+      stmts.push(q(
+        `INSERT INTO transactions(household,lane,id,by_role,date,kind,value,account,to_account,category,note,source,ref,principal,deleted,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
+         ON CONFLICT(household,lane,id) DO UPDATE SET
+           date=excluded.date,kind=excluded.kind,value=excluded.value,account=excluded.account,to_account=excluded.to_account,
+           category=excluded.category,note=excluded.note,source=excluded.source,ref=excluded.ref,principal=excluded.principal,deleted=0,updated_at=excluded.updated_at`,
+        household,lane,e.id,e.by,e.date,e.kind,e.value,e.account,e.to??null,e.category,e.note??'',e.source??'MANUAL',e.ref??null,e.principal??null,now
+      ))
+    } else if(event.op==='delete'){
+      stmts.push(q('UPDATE transactions SET deleted=1,updated_at=? WHERE household=? AND lane=? AND id=?',now,household,lane,event.id))
+    } else if(event.op==='restore'){
+      stmts.push(q('UPDATE transactions SET deleted=0,updated_at=? WHERE household=? AND lane=? AND id=?',now,household,lane,event.id))
+    } else if(event.op==='record' && event.record){
+      const r=event.record
+      stmts.push(q(
+        `INSERT INTO life_items(household,lane,id,by_role,kind,domain,name,value,saved,due,time,assignee,repeat,remind,rule,attachment,note,done,deleted_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?)
+         ON CONFLICT(household,lane,id) DO UPDATE SET
+           domain=excluded.domain,name=excluded.name,value=excluded.value,saved=excluded.saved,due=excluded.due,time=excluded.time,
+           assignee=excluded.assignee,repeat=excluded.repeat,remind=excluded.remind,rule=excluded.rule,attachment=excluded.attachment,
+           note=excluded.note,done=excluded.done,deleted_at=NULL,updated_at=excluded.updated_at`,
+        household,lane,r.id,r.by,r.kind,r.domain??'',r.name,r.value??0,r.saved??0,r.due??null,r.time??'',r.assignee??'both',r.repeat??'none',r.remind?1:0,r.rule??'due',r.attachment??'',r.note??'',r.done?1:0,now
+      ))
+    } else if(event.op==='remove'){
+      stmts.push(q('UPDATE life_items SET deleted_at=?,updated_at=? WHERE household=? AND lane=? AND id=?',now,now,household,lane,event.id))
+    } else if(event.op==='restore_record'){
+      stmts.push(q('UPDATE life_items SET deleted_at=NULL,updated_at=? WHERE household=? AND lane=? AND id=?',now,household,lane,event.id))
+    }
+    stmts.push(q(
+      `INSERT INTO sync_state(household,lane,version,projection_version,updated_at) VALUES(?,?,?,2,?)
+       ON CONFLICT(household,lane) DO UPDATE SET version=excluded.version,updated_at=excluded.updated_at`,
+      household,lane,version,now
+    ))
+    if(typeof db.batch==='function') await db.batch(stmts)
+    else for(const s of stmts) await s.run()
+  } catch { /* v2 tables optional on unmigrated DB */ }
+}
+async function loadAckMap(db,household,uid){
+  const map=new Map()
+  try {
+    const rows=(await db.prepare('SELECT id,fingerprint,status,snooze_until FROM smart_alerts WHERE household=? AND target_user=?').bind(household,uid).all()).results
+    for(const r of rows) map.set(r.fingerprint,r)
+  } catch { /* v2 optional */ }
+  return map
+}
+async function api(req,db,limit,DOCUMENTS,env={}) {
   const url=new URL(req.url), path=url.pathname, get=req.method==='GET'
   if(get && path==='/health') return db.prepare('SELECT 1 AS ok FROM events UNION ALL SELECT 1 LIMIT 1').first()
-  check(get?path==='/sync':req.method==='POST',405)
+  const isV2Get=get && ['/v2/bootstrap','/v2/transactions','/v2/insights','/v2/trash','/v2/stream','/v2/export'].includes(path)
+  const isV2Ack=req.method==='POST' && /^\/v2\/alerts\/[a-zA-Z0-9_-]+\/ack$/.test(path)
+  const isV2Device=req.method==='POST' && path==='/v2/device/register'
+  check(get?(path==='/sync' || isV2Get):req.method==='POST',405)
   let x={}
   if(!get){
     const max=path==='/document-upload'?2800000:32768
@@ -445,7 +525,7 @@ async function api(req,db,limit,DOCUMENTS) {
   }
   const q=(sql,...args)=>db.prepare(sql).bind(...args)
   const now=Date.now(),id=crypto.randomUUID()
-  check(['/login','/password','/logout','/revoke','/sync','/write','/document-upload','/document-read'].includes(path),404,'closed')
+  check(['/login','/password','/logout','/revoke','/sync','/write','/document-upload','/document-read'].includes(path) || isV2Get || isV2Ack || isV2Device,404,'closed')
   if(path==='/login'||path==='/password'){
     if(limit) check((await limit.limit({key:req.headers.get('CF-Connecting-IP')??'unknown'})).success,429,'slow_down')
     check(['husband','wife'].includes(x.login))
@@ -481,6 +561,22 @@ async function api(req,db,limit,DOCUMENTS) {
   const h=await q('SELECT id,a,b FROM households WHERE a=? OR b=?',uid,uid).first()
   check(h,403,'no_household')
   const by=h.a===uid?'A':'B'
+  if(isV2Device){
+    const deviceId=label(x.deviceId,120)
+    const pushToken=typeof x.pushToken==='string'?x.pushToken.slice(0,512):''
+    const appVersion=typeof x.appVersion==='string'?x.appVersion.slice(0,40):''
+    if(await hasV2Tables(db)){
+      await q(
+        `INSERT INTO devices(uid,device_id,push_token,platform,app_version,last_seen) VALUES(?,?,?,'android',?,?)
+         ON CONFLICT(uid,device_id) DO UPDATE SET push_token=excluded.push_token,app_version=excluded.app_version,last_seen=excluded.last_seen`,
+        uid,deviceId,pushToken,appVersion,now
+      ).run()
+    }
+    return {ok:true,pushConfigured:!!env.FCM_SERVER_KEY}
+  }
+  if(path==='/v2/stream'){
+    return {realtime:!!env.HOUSEHOLD_ROOM,mode:env.HOUSEHOLD_ROOM?'websocket':'polling',pollMs:10000}
+  }
   if(path==='/document-upload'||path==='/document-read'){
     check(DOCUMENTS,503,'documents_unavailable')
     check(['shared','personal'].includes(x.scope))
@@ -502,8 +598,44 @@ async function api(req,db,limit,DOCUMENTS) {
     for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384))
     return {content:btoa(binary),mime:file.customMetadata.mime}
   }
+  if(isV2Ack){
+    const alertId=path.split('/')[3]
+    const action=x.action
+    check(['done','snooze','dismiss'].includes(action))
+    const snoozeUntil=action==='snooze'?now+(Number(x.minutes??120)*60000):null
+    if(await hasV2Tables(db)){
+      const status=action==='snooze'?'snoozed':action==='dismiss'?'dismissed':'done'
+      const fingerprint=typeof x.fingerprint==='string'&&x.fingerprint.length<=240?x.fingerprint:alertId
+      await q(
+        `INSERT INTO smart_alerts(id,household,target_user,domain,severity,score,title,body,action_payload,status,fingerprint,snooze_until,created_at,expires_at)
+         VALUES(?,?,?,'system','INFO',0,'','','{}',?,?,?,?,NULL)
+         ON CONFLICT(household,target_user,fingerprint) DO UPDATE SET status=excluded.status,snooze_until=excluded.snooze_until`,
+        alertId+'_'+uid,h.id,uid,status,fingerprint,snoozeUntil,now
+      ).run()
+    }
+    return {ok:true,id:alertId,action,snoozeUntil}
+  }
+  if(path==='/v2/transactions' && await hasV2Tables(db)){
+    const scope=url.searchParams.get('lane')==='personal'?'personal':'shared'
+    const lane=scope==='personal'?uid:'shared'
+    const from=url.searchParams.get('from')??'2000-01-01'
+    const to=url.searchParams.get('to')??'2099-12-31'
+    const cat=url.searchParams.get('category')??''
+    const query=(url.searchParams.get('q')??'').trim().toLowerCase()
+    const limitN=Math.max(1,Math.min(100,Number(url.searchParams.get('limit')??30)))
+    const offsetN=Math.max(0,Number(url.searchParams.get('cursor')??0))
+    let sql='SELECT id,by_role AS by,date,kind,value,account,to_account AS "to",category,note,source,ref,principal FROM transactions WHERE household=? AND lane=? AND deleted=0 AND date>=? AND date<=?'
+    const args=[h.id,lane,from,to]
+    if(cat){sql+=' AND category=?';args.push(cat)}
+    if(query){sql+=' AND (lower(note) LIKE ? OR lower(category) LIKE ? OR lower(account) LIKE ?)';args.push(`%${query}%`,`%${query}%`,`%${query}%`)}
+    sql+=' ORDER BY date DESC, updated_at DESC LIMIT ? OFFSET ?'
+    args.push(limitN+1,offsetN)
+    const res=(await q(sql,...args).all()).results
+    const hasMore=res.length>limitN
+    return {items:res.slice(0,limitN),nextCursor:hasMore?String(offsetN+limitN):null,lane:scope}
+  }
   const stamp=dateVN()
-  if(get && url.searchParams.has('since')){
+  if(get && path==='/sync' && url.searchParams.has('since')){
     const v=await q("SELECT coalesce(max(CASE WHEN lane='shared' THEN version END),0) AS shared,coalesce(max(CASE WHEN lane=? THEN version END),0) AS personal FROM events WHERE household=? AND lane IN ('shared',?)",uid,h.id,uid).first()
     if(url.searchParams.get('since')===[stamp,v.shared,v.personal].join(':')) return {unchanged:true}
   }
@@ -518,17 +650,51 @@ async function api(req,db,limit,DOCUMENTS) {
         h.id,lane,versions[scope]).all()).results
       for(const row of batch){
         const event=JSON.parse(row.payload)
+        event.stamp=row.stamp
         apply(scope==='shared'?shared:personal,event)
         versions[scope]=row.version
-        if(get && !url.searchParams.has("snapshot") && row.version>cursor(scope)) changes.push({scope,version:row.version,stamp:row.stamp,event})
+        if(get && path==='/sync' && !url.searchParams.has("snapshot") && row.version>cursor(scope)) changes.push({scope,version:row.version,stamp:row.stamp,event})
       }
     } while(batch.length===100)
   }
   const today=dateVN()
   if(get){
     const snapshot=view(shared,personal,by,today)
+    const ackMap=await loadAckMap(db,h.id,uid)
+    const insights=await enhanceWithAI(env,evaluateRelevance(snapshot,ackMap,now))
     const advice=lifeAdvice(snapshot)
-    return {household:h.id,paired:!!h.b,versions,changes,...snapshot,advice}
+    const fairness=computeCoupleFairness(snapshot)
+    if(path==='/v2/insights') return {today,insights,fairness,aiEnabled:!!env.AI}
+    if(path==='/v2/trash') return {
+      shared:{entries:snapshot.shared.trash,records:snapshot.shared.recordTrash},
+      personal:{entries:snapshot.personal.trash,records:snapshot.personal.recordTrash}
+    }
+    if(path==='/v2/export') return {
+      version:2,exportedAt:new Date(now).toISOString(),household:h.id,by,
+      shared:snapshot.shared,personal:snapshot.personal,cycles:snapshot.cycles,reports:snapshot.reports
+    }
+    if(path==='/v2/bootstrap'){
+      const reportNow=snapshot.reports.at(-1)??null
+      const allLife=[...snapshot.shared.records.map(r=>({scope:'shared',item:r})),...snapshot.personal.records.map(r=>({scope:'personal',item:r}))]
+        .filter(x=>x.item.kind==='life')
+      const counts={}
+      for(const x of allLife){if(!x.item.done) counts[x.item.domain]=(counts[x.item.domain]??0)+1}
+      return {
+        version:2,household:h.id,paired:!!h.b,by,today,stage:snapshot.stage,versions,
+        hero:reportNow?{safeToday:reportNow.safeToday,safeWeek:reportNow.safeWeek,free:reportNow.free,spent:reportNow.spent,balance:reportNow.balance,remaining:reportNow.remaining,elapsed:reportNow.elapsed,burn:reportNow.flexibleBurnPerDay,projected:reportNow.projected,healthScore:reportNow.health?.score??null}:null,
+        bentoCounts:counts,
+        agenda:allLife.filter(x=>!x.item.done && x.item.due && x.item.due<=today && (x.item.assignee==='both'||x.item.assignee==='private'||x.item.assignee===by)).slice(0,12),
+        smartAlerts:insights.slice(0,6),
+        fairness,
+        realtime:{websocket:!!env.HOUSEHOLD_ROOM,push:!!env.FCM_SERVER_KEY}
+      }
+    }
+    if(path==='/v2/transactions'){
+      const scope=url.searchParams.get('lane')==='personal'?'personal':'shared'
+      const rows=snapshot[scope].rows.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date))
+      return {items:rows.slice(0,50),nextCursor:null,lane:scope}
+    }
+    return {household:h.id,paired:!!h.b,versions,changes,...snapshot,advice,insights,fairness}
   }
   check(['shared','personal'].includes(x.scope))
   const own=x.scope==='personal', lane=own?uid:'shared'
@@ -543,7 +709,7 @@ async function api(req,db,limit,DOCUMENTS) {
   const event=command(own?personal:shared,x,by,id,own,today)
   if(x.op==='match') return event
   const version=x.base+1
-  check(version<=8000,409,'archive_required')
+  check(version<=50000,409,'archive_required')
   const r=await q('INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?,?,?)',
     h.id,lane,version,uid,nonce,digest,JSON.stringify(event),now).run()
   if(!r.meta.changes){
@@ -551,16 +717,56 @@ async function api(req,db,limit,DOCUMENTS) {
     check(old?.digest===digest,409,'refresh_required')
     return {version:old.version,replayed:true}
   }
+  await projectEvent(db,h.id,lane,version,event,now)
   return {version,event}
+}
+export async function runScheduled(env){
+  if(!env?.DB) return {ok:false}
+  const households=(await env.DB.prepare('SELECT id,a,b FROM households').all()).results
+  let evaluated=0
+  const now=Date.now(),today=dateVN()
+  for(const h of households){
+    const members=[{uid:h.a,by:'A'},...(h.b?[{uid:h.b,by:'B'}]:[])]
+    for(const m of members){
+      const shared=state(),personal=state()
+      for(const lane of ['shared',m.uid]){
+        const target=lane==='shared'?shared:personal
+        let v=0,batch
+        do {
+          batch=(await env.DB.prepare('SELECT version,payload,stamp FROM events WHERE household=? AND lane=? AND version>? ORDER BY version LIMIT 100').bind(h.id,lane,v).all()).results
+          for(const row of batch){const ev=JSON.parse(row.payload);ev.stamp=row.stamp;apply(target,ev);v=row.version}
+        } while(batch.length===100)
+      }
+      const snapshot=view(shared,personal,m.by,today)
+      const ackMap=await loadAckMap(env.DB,h.id,m.uid)
+      const alerts=evaluateRelevance(snapshot,ackMap,now)
+      if(await hasV2Tables(env.DB)){
+        for(const a of alerts.slice(0,12)){
+          await env.DB.prepare(
+            `INSERT INTO smart_alerts(id,household,target_user,domain,severity,score,title,body,action_payload,status,fingerprint,snooze_until,created_at,expires_at)
+             VALUES(?,?,?,?,?,?,?,?,?,'open',?,NULL,?,?)
+             ON CONFLICT(household,target_user,fingerprint) DO UPDATE SET score=excluded.score,title=excluded.title,body=excluded.body,severity=excluded.severity`
+          ).bind(a.id+'_'+m.uid,h.id,m.uid,a.domain,a.severity,a.score,a.title,a.body,JSON.stringify(a.action_payload),a.fingerprint,now,now+7*86400000).run()
+        }
+      }
+      evaluated++
+    }
+  }
+  return {ok:true,evaluated,today}
 }
 export default {
   async fetch(req,env) {
     const response=(body,status)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
-    try { return response(await api(req,env.DB,env.REGISTRATION,env.DOCUMENTS),200) }
+    try { return response(await api(req,env.DB,env.REGISTRATION,env.DOCUMENTS,env),200) }
     catch(e){
       if(e.status>=400 && e.status<=503) return response({error:e.message},e.status)
       if(e instanceof TypeError || e instanceof RangeError) return response({error:'invalid_input'},400)
       return response({error:'internal'},500)
     }
+  },
+  async scheduled(event,env,ctx){
+    const work=runScheduled(env)
+    if(ctx?.waitUntil) ctx.waitUntil(work)
+    else await work
   }
 }

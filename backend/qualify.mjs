@@ -2,20 +2,35 @@ import assert from 'node:assert/strict'
 import {pbkdf2Sync,createHash,randomBytes,randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import worker,{report} from './worker.mjs'
+import worker,{report,runScheduled} from './worker.mjs'
 const live=process.argv.includes('--live')
 const url='https://postlain-finance.postlain-music.workers.dev'
 const sqlite=new DatabaseSync(':memory:')
 sqlite.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'))
 sqlite.exec(readFileSync(new URL('./accounts.sql',import.meta.url),'utf8'))
-const DB={prepare(sql){
-  const stmt=sqlite.prepare(sql)
-  function bind(...values){
-    return {first:()=>stmt.get(...values),all:()=>({results:stmt.all(...values)}),
-      run:()=>({meta:stmt.run(...values)})}
+sqlite.exec(readFileSync(new URL('./migrations/002_v2.sql',import.meta.url),'utf8'))
+const DB={
+  prepare(sql){
+    const stmt=sqlite.prepare(sql)
+    function bind(...values){
+      return {first:()=>stmt.get(...values),all:()=>({results:stmt.all(...values)}),
+        run:()=>({meta:stmt.run(...values)})}
+    }
+    return {...bind(),bind}
+  },
+  async batch(stmts){
+    const out=[]
+    sqlite.exec('BEGIN')
+    try {
+      for(const s of stmts) out.push(s.run())
+      sqlite.exec('COMMIT')
+    } catch(e){
+      sqlite.exec('ROLLBACK')
+      throw e
+    }
+    return out
   }
-  return {...bind(),bind}
-}}
+}
 const key=()=>randomBytes(32).toString('hex')
 const C=key()
 let extra={}
@@ -108,7 +123,7 @@ assert.equal((await sync(newKey)).by,'B')
 console.log('PASS overspend, zero income, rollover, sync cursors and key rotation',live?'live':'local')
 
 if(!live){
-  sqlite.exec('DELETE FROM events')
+  sqlite.exec('DELETE FROM events; DELETE FROM transactions; DELETE FROM life_items; DELETE FROM smart_alerts; DELETE FROM sync_state;')
   const X=A,Y=newKey
   base=0
   await write(X,'salary',{value:25000000,date:'2026-01-30'})
@@ -194,4 +209,46 @@ if(!live){
   console.log('PASS private/shared document isolation')
   await call(A,'/revoke',{})
   console.log('PASS sync cursor, trash, household records and ownership')
+
+  // --- Backend v2 verification ---
+  const boot=await call(A,'/v2/bootstrap')
+  assert.equal(boot.version,2)
+  assert.ok(boot.hero && typeof boot.hero.safeToday==='number')
+  assert.ok(boot.fairness && typeof boot.fairness.contribution.shareABps==='number')
+  assert.ok(Array.isArray(boot.smartAlerts))
+
+  const txPage=await call(A,'/v2/transactions?lane=shared&limit=10')
+  assert.ok(Array.isArray(txPage.items))
+  assert.equal(txPage.lane,'shared')
+  const syncedA=await sync(A)
+  assert.equal(txPage.items.length,syncedA.shared.rows.length,'transactions projection must match event replay')
+
+  const ins=await call(A,'/v2/insights')
+  assert.ok(Array.isArray(ins.insights) && ins.insights.length>0)
+  const targetAlert=ins.insights[0]
+  await call(A,`/v2/alerts/${targetAlert.id}/ack`,{action:'dismiss',fingerprint:targetAlert.fingerprint})
+  const insAfter=await call(A,'/v2/insights')
+  assert.ok(!insAfter.insights.some(a=>a.fingerprint===targetAlert.fingerprint),'dismissed alert must stay suppressed')
+
+  // Soft-delete life item + restore_record
+  base=(await sync(A)).versions.shared
+  const tmpLife=await write(A,'record',{kind:'life',domain:'household',assignee:'both',name:'Soft delete test',value:0})
+  await write(A,'remove',{id:tmpLife.event.id})
+  assert.ok(!(await sync(A)).shared.records.some(r=>r.id===tmpLife.event.id))
+  const trashView=await call(A,'/v2/trash')
+  assert.ok(trashView.shared.records.some(r=>r.id===tmpLife.event.id))
+  await write(newKey,'restore_record',{id:tmpLife.event.id},403)
+  await write(A,'restore_record',{id:tmpLife.event.id})
+  assert.ok((await sync(A)).shared.records.some(r=>r.id===tmpLife.event.id))
+
+  // Device registration, stream hook, export, and Cron trigger
+  assert.equal((await call(A,'/v2/device/register',{deviceId:'qa-pixel',pushToken:'tok',appVersion:'5.0.0'})).ok,true)
+  assert.equal((await call(A,'/v2/stream')).mode,'polling')
+  const exp=await call(A,'/v2/export')
+  assert.equal(exp.version,2)
+  assert.equal(exp.by,'A')
+  const sched=await runScheduled({DB})
+  assert.equal(sched.ok,true)
+  assert.equal(sched.evaluated,2)
+  console.log('PASS Backend v2: bootstrap, O(1) projections, insights/ack, life_items soft-delete/restore, device/stream/export, cron')
 }
