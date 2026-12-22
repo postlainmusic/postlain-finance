@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: finance-main
+  cancel-in-progress: true
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -129,6 +132,7 @@ jobs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
   upgrade:
     needs: sign
+    if: always() && needs.sign.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +149,7 @@ jobs:
           script: bash release/upgrade.sh
   publish:
     needs: upgrade
+    if: always() && needs.upgrade.result == 'success'
     environment: finance-publish
     permissions: {contents: read, id-token: write}
     runs-on: ubuntu-latest
