@@ -233,11 +233,24 @@ export function report(c,all,today,carry,history) {
   const remaining=c.end?0:pos(days(today,c.next))
   const income=c.plan.total+total('income'), spent=total('expense')
   const balance=carry+c.plan.shared+total('income')-spent
+  const categories=new Map()
+  for(const t of tx){
+    let group=categories.get(t.category)
+    if(!group){
+      group={used:0,principal:0,paid:0}
+      categories.set(t.category,group)
+    }
+    if(t.kind==='expense'){
+      group.used+=t.value
+      if(t.date===today) group.paid+=t.value
+    }
+    group.principal+=t.principal??0
+  }
   const items=c.plan.items.map(x=>{
-    const used=sum(tx.filter(t=>t.kind==='expense' && t.category===x.name).map(t=>t.value))
+    const {used=0,principal=0}=categories.get(x.name)??{}
     const saving=['reserve','goal','investment'].includes(x.type)
     const held=saving?x.funded:x.type==='budget'?0:pos(Math.max(x.value,x.funded)-used)
-    const principal=sum(tx.filter(t=>t.category===x.name).map(t=>t.principal??0))
+
     return {...x,used,held,variance:used-x.funded,
       remainingDebt:x.outstanding==null?null:pos(x.outstanding-principal),
       progressBps:x.target?ratio(x.saved,x.target):null}
@@ -254,7 +267,7 @@ export function report(c,all,today,carry,history) {
   // bill reduces cash and the unpaid obligation together.
   const todaySpent=sum(tx.filter(t=>t.kind==='expense' && t.date===today).map(t=>t.value))
   const coveredToday=sum(items.filter(i=>['bill','essential','debt'].includes(i.type)).map(i=>{
-    const paid=sum(tx.filter(t=>t.kind==='expense' && t.date===today && t.category===i.name).map(t=>t.value))
+    const paid=categories.get(i.name)?.paid??0
     return Math.min(paid,pos(Math.max(i.value,i.funded)-(i.used-paid)))
   }))
   const usedToday=pos(todaySpent-coveredToday)
