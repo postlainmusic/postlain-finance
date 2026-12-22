@@ -43,7 +43,8 @@ private fun xlsx(out:OutputStream,rows:List<JSONObject>){
 }
 private fun pdf(out:OutputStream,rows:List<JSONObject>,title:String){
     val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    PdfDocument().use{doc->
+    val doc=PdfDocument()
+    try{
         for(i in 0..(rows.size-1).coerceAtLeast(0)/30){
             val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,i+1).create())
             val c=page.canvas
@@ -69,7 +70,7 @@ private fun pdf(out:OutputStream,rows:List<JSONObject>,title:String){
             doc.finishPage(page)
         }
         doc.writeTo(out)
-    }
+    }finally{doc.close()}
 }
 @Composable fun ExportFiles(rows:List<JSONObject>,title:String){
     val ctx=LocalContext.current

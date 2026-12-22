@@ -43,6 +43,8 @@ jobs:
           gradle :app:assembleRelease --stacktrace --build-cache
           mkdir -p package
           cp app/build/outputs/apk/release/app-release-unsigned.apk package/finance.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging package/finance.apk > /tmp/badging
+          head -1 /tmp/badging > package/package.txt
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" package/apksigner.jar
           cd package && sha256sum *
       - uses: actions/upload-artifact@v4
@@ -94,6 +96,7 @@ jobs:
         with:
           node-version: 24
       - run: node backend/qualify.mjs
+      - run: node backend/scale.mjs
       - run: node backend/qualify.mjs --live
   publish:
     needs: [changes, build, device, qualify]
