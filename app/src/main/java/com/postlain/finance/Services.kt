@@ -51,7 +51,7 @@ import androidx.compose.ui.draw.clip
 
 @Composable fun Explore(data:JSONObject,go:(Int)->Unit,entry:(JSONObject)->Unit){
     var q by remember{mutableStateOf("")}
-    val links=listOf("Giao dịch và tìm kiếm" to 1,"Lương và phân bổ ngân sách" to 3,"Báo cáo và xuất CSV" to 7,"Dự báo và mô phỏng mua sắm" to 8,
+    val links=listOf("Gia đình · lịch chung và việc nhà" to 18,"Giao dịch và tìm kiếm" to 1,"Lương và phân bổ ngân sách" to 3,"Báo cáo và xuất CSV" to 7,"Dự báo và mô phỏng mua sắm" to 8,
         "Tính lãi kép, trả góp, chia đều, quy đổi" to 9,"Ví và tài khoản" to 10,"Tài sản" to 11,"Công nợ" to 12,"Mục tiêu tiết kiệm" to 13,"Hóa đơn" to 14,"Chi hộ" to 15,"Danh sách mua sắm" to 16,"Giao dịch mẫu" to 17,"Cài đặt và cập nhật" to 6)
     fun norm(s:String)=java.text.Normalizer.normalize(s.lowercase().replace('đ','d'),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
     val matches=links.filter{norm(it.first).contains(norm(q.trim()))}
@@ -140,6 +140,52 @@ import androidx.compose.ui.draw.clip
                 }
                 2->{Line("Mỗi người",cash(p/n));Line("Phần lẻ",cash(p%n))}
                 else->Text("Kết quả  "+java.text.DecimalFormat("#,##0.####").format(p*r))
+            }
+        }
+    }
+}
+
+fun familyRows(data:JSONObject)=data.list(0,"records").filter{it.optString("kind") in listOf("shopping","bill")}.sortedWith(compareBy<JSONObject>{it.optBoolean("done")}.thenBy{it.optString("due","9999")})
+@Composable fun Family(data:JSONObject,busy:Boolean,send:(JSONObject)->Unit,go:(Int)->Unit,entry:(JSONObject)->Unit){
+    var task by remember{mutableStateOf("")}
+    var date by remember{mutableStateOf(today())}
+    var time by remember{mutableStateOf("")}
+    var owner by remember{mutableIntStateOf(0)}
+    var type by remember{mutableIntStateOf(0)}
+    val who=listOf("Cả hai","Chồng","Vợ")
+    val kinds=listOf("Việc nhà","Lịch hẹn","Mua sắm")
+    val rows=familyRows(data)
+    val open=rows.filterNot{it.optBoolean("done")}
+    val name=kinds[type]+" · "+who[owner]+" · "+time+" "+task.trim()
+    val valid=runCatching{LocalDate.parse(date);if(time.isNotBlank())java.time.LocalTime.parse(time);true}.getOrDefault(false)
+    Form{
+        Heading("Nhà mình")
+        val overdue=open.count{!it.isNull("due") && it.optString("due")<today()}
+        if(overdue>0)Text("$overdue việc quá hạn",color=rust)
+        val bills=open.filter{it.optString("kind")=="bill" && !it.isNull("due") && it.optString("due")<=LocalDate.parse(today()).plusDays(7).toString()}
+        if(bills.isNotEmpty())Line("Hóa đơn đến hạn trong 7 ngày hoặc đã trễ",cash(bills.sumOf{it.optLong("value")}))
+        open.filter{it.optString("name").startsWith("Lịch hẹn ·")}.groupBy{it.optString("due")+" "+it.optString("name").substringAfterLast(" · ").substringBefore(" ")}.forEach{(slot,events)->
+            if(events.size>1 && ':' in slot)Text("Có lịch trùng giờ · "+slot,color=rust)
+        }
+        Choices(kinds,type){type=it}
+        Field("Nội dung",task){task=it.take(36)}
+        Choices(who,owner){owner=it}
+        Field("Ngày · YYYY-MM-DD",date){date=it}
+        Field("Giờ · HH:mm (tùy chọn)",time){time=it.take(5)}
+        Button(enabled=!busy && valid && date.length==10 && date.startsWith("20") && task.isNotBlank() && name.length<=60,onClick={
+            send(json("op" to "record","kind" to "shopping","name" to name,"due" to date,"value" to 0));task=""
+        }){Text("Thêm vào lịch chung")}
+        TextButton(onClick={go(14)}){Text("Quản lý hóa đơn")}
+        rows.forEach{v->
+            val bill=v.optString("kind")=="bill"
+            Row(verticalAlignment=Alignment.CenterVertically){
+                if(!bill)Checkbox(checked=v.optBoolean("done"),enabled=!busy,onCheckedChange={send(JSONObject(v.toString()).put("op","record").put("done",it))})
+                Column(Modifier.weight(1f)){
+                    Text(v.optString("name"),fontWeight=FontWeight.Medium)
+                    Text((if(v.isNull("due"))"Chưa đặt ngày" else v.optString("due"))+if(v.optBoolean("done"))" · Xong" else "",fontSize=12.sp)
+                }
+                if(bill)TextButton(onClick={go(14)}){Text(v.money("value"))}
+                else if(v.optString("name").startsWith("Mua sắm"))TextButton(onClick={entry(json("scope" to "shared","category" to "Mua sắm","note" to v.optString("name")))}){Text("Ghi chi")}
             }
         }
     }

@@ -22,12 +22,9 @@ require(old['package']==pkg and old['versionCode']<int(ver))
 if '--check' in sys.argv:
     print(name,ver,sha)
     sys.exit()
-import boto3
-client=boto3.client('s3',endpoint_url='https://5da953b3d1c0e1c733cf2285f8e7ab39.r2.cloudflarestorage.com',region_name='auto')
-key=dict(Bucket='postlain-finance-releases',Key='latest.apk')
-head=client.head_object(**key)
-require(head['Metadata']['sha256']==old['sha256'])
-client.put_object(**key,Body=payload,Metadata=meta,IfMatch=head['ETag'],ContentType='application/vnd.android.package-archive')
+from gate_client import request
+require(int(ver)==int(os.environ["GITHUB_RUN_NUMBER"])+11 and name=="2.0."+str(int(ver)-12))
+request('/publish',payload,sha)
 live=json.loads(get('/latest.json'))
 require(live==dict(meta,versionCode=int(ver),package=pkg,size=len(payload),url=host+'/download'))
 require(get('/download')==payload)

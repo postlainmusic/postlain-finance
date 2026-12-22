@@ -65,6 +65,8 @@ import androidx.compose.ui.draw.clip
             }
         }
         Actions(go,entry)
+        val open=familyRows(data).filterNot{it.optBoolean("done")}
+        TextButton(onClick={go(18)},modifier=Modifier.fillMaxWidth()){Text("Gia đình   ·   "+open.count{it.optString("due","9999")<=today()}+" việc đến hạn   →")}
         if(r!=null && !hide){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Dòng tiền chung",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)

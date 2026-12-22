@@ -132,7 +132,7 @@ class MainActivity:ComponentActivity(){
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
                 LaunchedEffect(logged,unlocked,tab){
-                    while(logged && unlocked && tab in listOf(0,1,3,4,7,8)){
+                    while(logged && unlocked && tab in listOf(0,1,4,7,8,18)){
                         delay(2500)
                         if(busy || !hasWindowFocus())continue
                         val previous=state
@@ -201,6 +201,7 @@ class MainActivity:ComponentActivity(){
                             tab==7 -> Reports(data)
                             tab==8 -> Outlook(data)
                             tab==9 -> Calculator()
+                            tab==18 -> Family(data,busy,write,goto,entry)
                             tab in 10..17 -> Assets(data,busy,write,entry,tab-10)
                             tab==5 -> Assets(data,busy,write,entry)
                             else -> Settings(name,busy,{a,b->runTask("Đã đổi mật khẩu.") {store.login(name,a,b)}},{runTask {store.logout()}},
