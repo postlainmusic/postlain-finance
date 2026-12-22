@@ -39,7 +39,7 @@ private val AuraDark=darkColorScheme(
     onBackground=Color(0xFFF1F2EE),onSurface=Color(0xFFF1F2EE),onSurfaceVariant=Color(0xFFAEB4AE),
     error=Color(0xFFFFB4AB)
 )
-@Composable fun AuraTheme(dark:Boolean,amoled:Boolean=false,content:@Composable()->Unit){
+@Composable fun AuraTheme(dark:Boolean,amoled:Boolean=false,content: @Composable ()->Unit){
     val base=if(dark)AuraDark else AuraLight
     val colors=if(amoled&&dark)base.copy(background=Color.Black,surface=Color(0xFF090A09),surfaceVariant=Color(0xFF151715)) else base
     val type=Typography(
