@@ -11,13 +11,13 @@ Một Worker, một D1. Android 0.2 dùng dữ liệu thật và lưu hàng đ�
 
 ## Hợp đồng Android
 
-Hai tài khoản husband và wife thuộc cùng một hộ. Không có đăng ký hay ghép đôi công khai. Quản trị viên khởi tạo cột activation bằng SHA-256 của mã ngẫu nhiên cấp riêng từng người. Không ghi mã vào repo hoặc log. Lần đầu gửi login, code và proof đến /login. Lần sau bỏ code. Mã hết hiệu lực sau khi sử dụng. Proof là 32 byte dạng hex thường từ PBKDF2-HMAC-SHA256 với 600000 vòng và salt UTF-8 postlain-finance-v1/ cộng login. Coi proof như mật khẩu. Máy chủ dùng salt ngẫu nhiên riêng để lưu verifier. Không có khôi phục tự động.
+Hai tài khoản husband và wife thuộc cùng một hộ. Không có đăng ký hay ghép đôi công khai. Quản trị viên cấp mật khẩu ban đầu ngoài repo. Mọi lần đăng nhập gửi login và proof. Proof là 32 byte dạng hex thường từ PBKDF2-HMAC-SHA256 với 600000 vòng và salt UTF-8 postlain-finance-v1/ cộng login. Coi proof như mật khẩu. Máy chủ dùng salt ngẫu nhiên riêng để lưu verifier. Không có khôi phục tự động.
 
 Sau khi đăng nhập, gửi Authorization Bearer kèm session, hiệu lực tối đa 90 ngày. App lưu phiên, snapshot và hàng đợi mã hóa bằng khóa AES trong Android Keystore. Đồng bộ khi mở, làm mới và sau khi ghi. Thu chi mới được lưu trước khi gửi. Các thao tác duyệt, sửa kế hoạch và đổi mật khẩu cần mạng. Khi đổi mật khẩu các phiên trước đó không còn hiệu lực.
 
 | Phương thức | Đường dẫn | Nội dung |
 | --- | --- | --- |
-| POST | /login | login, proof, code khi kích hoạt |
+| POST | /login | login, proof |
 | POST | /password | login, proof cũ, next là proof mới |
 | POST | /logout | Thu hồi session hiện tại |
 | GET | /sync?shared=0&personal=0 | Snapshot và các thay đổi sau hai phiên bản đã nhận |

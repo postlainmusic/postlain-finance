@@ -371,15 +371,10 @@ async function api(req,db,limit) {
     check(['husband','wife'].includes(x.login))
     const a=await q('SELECT * FROM accounts WHERE login=?',x.login).first()
     check(a,401,'denied')
-    if(!a.verifier){
-      check(path==='/login' && typeof x.code==='string' && equal(await hash(x.code),a.activation),401,'denied')
-    } else {
-      check(equal(await verifier(x.proof,a.salt),a.verifier),401,'denied')
-      check(!x.code,409,'activated')
-    }
+    check(a.verifier && equal(await verifier(x.proof,a.salt),a.verifier),401,'denied')
     let gen=a.generation
-    if(!a.verifier || path==='/password'){
-      const salt=token(),v=await verifier(path==='/password'?x.next:x.proof,salt)
+    if(path==='/password'){
+      const salt=token(),v=await verifier(x.next,salt)
       const updated=await q('UPDATE accounts SET salt=?,verifier=?,generation=generation+1,activation=NULL WHERE uid=? AND generation=?',salt,v,a.uid,gen).run()
       check(updated.meta.changes,409,'retry')
       gen++

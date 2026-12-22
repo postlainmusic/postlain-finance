@@ -2,7 +2,7 @@
 
 ## Chuyển từ bản thử 0.2
 
-Bản 1.0 dùng mã ứng dụng com.postlain.finance.family và khóa ký riêng. Có thể cài cùng lúc với bản thử. Trước khi chuyển, mở 0.2 khi có mạng, làm mới và đảm bảo không còn khoản chờ gửi. Giữ bản cũ đến khi kiểm tra số dư và các giao dịch gần đây trên máy mới. Máy đã kích hoạt dùng lại vai trò và mật khẩu cũ. Mã một lần chỉ dành cho tài khoản chưa kích hoạt. Chưa có khôi phục mật khẩu trong ứng dụng.
+Bản 1.0 dùng mã ứng dụng com.postlain.finance.family và khóa ký riêng. Có thể cài cùng lúc với bản thử. Trước khi chuyển, mở 0.2 khi có mạng, làm mới và đảm bảo không còn khoản chờ gửi. Giữ bản cũ đến khi kiểm tra số dư và các giao dịch gần đây trên máy mới. Tài khoản cũ giữ nguyên mật khẩu. Tài khoản mới dùng mật khẩu ban đầu, rồi đổi trong Cài đặt. Chưa có khôi phục mật khẩu trong ứng dụng.
 
 ## Ghi nhanh
 

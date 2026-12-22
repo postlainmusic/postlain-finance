@@ -1,4 +1,4 @@
-import {createHash,randomBytes,randomUUID} from 'node:crypto'
+import {pbkdf2Sync,createHash,randomBytes,randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import worker,{report} from '../backend/worker.mjs'
@@ -15,7 +15,9 @@ const DB={prepare(sql){
 }}
 import {createServer} from 'node:http'
 for(const login of ['husband','wife']){
-  sqlite.prepare('UPDATE accounts SET activation=? WHERE login=?').run(createHash('sha256').update('fixture-'+login).digest('hex'),login)
+  const proof=pbkdf2Sync(login==='wife'?'1':'x','postlain-finance-v1/'+login,600000,32,'sha256').toString('hex')
+  const salt=randomBytes(32).toString('hex')
+  sqlite.prepare('UPDATE accounts SET salt=?,verifier=? WHERE login=?').run(salt,pbkdf2Sync(proof,salt,100000,32,'sha256').toString('base64'),login)
 }
 let outage=true
 createServer(async(req,res)=>{

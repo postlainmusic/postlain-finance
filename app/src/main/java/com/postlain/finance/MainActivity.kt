@@ -83,7 +83,7 @@ class MainActivity:ComponentActivity(){
         super.onResume()
         if(ready && unlocked && state.has("session") && !expired) runTask { store.sync() }
     }
-    private fun runTask(action:()->Unit){
+    private fun runTask(success:String="",action:()->Unit){
         if(busy) return
         busy=true
         message=""
@@ -94,13 +94,13 @@ class MainActivity:ComponentActivity(){
             }
             val e=result.first
             state=result.second?:JSONObject()
-            if(e is ApiError && e.status==401 && state.has("session")) expired=true
+            if(e is ApiError && e.status==401 && e.reason=="unauthorized" && state.has("session")) expired=true
             if(e==null && state.has("session")) { expired=false }
             message=when {
                 result.second==null -> "Không mở được bộ nhớ đã mã hóa."
-                e==null -> ""
+                e==null -> success
                 e is ApiError -> when(e.status){
-                    401 -> "Kiểm tra mật khẩu, mã kích hoạt hoặc đăng nhập lại."
+                    401 -> "Kiểm tra mật khẩu hoặc đăng nhập lại."
                     409 -> "Dữ liệu đã đổi. Hãy làm mới rồi kiểm tra lại."
                     422 -> "Kiểm tra khoản thiếu và tỷ lệ đóng góp."
                     429 -> "Thử lại sau một phút."
@@ -156,7 +156,7 @@ class MainActivity:ComponentActivity(){
                             if(logged && unlocked){
                                 IconButton(onClick={tab=5}){Icon(Icons.Rounded.AccountBalanceWallet,"Ví và quỹ")}
                                 IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
-                                IconButton(onClick={tab=6}){Icon(Icons.Rounded.Person,"Tài khoản")}
+                                IconButton(onClick={tab=6}){Icon(Icons.Rounded.Settings,"Cài đặt")}
                             }
                         }
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -165,9 +165,9 @@ class MainActivity:ComponentActivity(){
                         if(logged && unlocked && queue.isNotEmpty()) Text("Chờ gửi · "+queue.size+" khoản chưa tính vào số dư",color=rust)
                         when {
                             !ready -> Unit
-                            !logged -> Login(name,busy){n,p,c ->
+                            !logged -> Login(name,busy){n,p ->
                                 unlocked=true
-                                runTask {store.login(n,p,c)}
+                                runTask {store.login(n,p)}
                             }
                             !unlocked -> {
                                 Heading("Sổ gia đình")
@@ -186,7 +186,7 @@ class MainActivity:ComponentActivity(){
                             tab==3 -> Allocation(data,busy,write)
                             tab==4 -> Reports(data)
                             tab==5 -> Assets(data,busy,write,entry)
-                            else -> Settings(name,busy,{a,b->runTask {store.login(name,a,"",b)}},{runTask {store.logout()}},
+                            else -> Settings(name,busy,{a,b->runTask("Đã đổi mật khẩu.") {store.login(name,a,b)}},{runTask {store.logout()}},
                                 theme,{theme=it;getPreferences(0).edit().putInt("theme",it).apply()},
                                 state.optBoolean("listen"),{on->runTask{store.listen(on)}},{runTask{store.revoke()}})
                         }
@@ -224,27 +224,20 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom=32.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
 }
-@Composable fun Login(existing:String,busy:Boolean,login:(String,String,String)->Unit){
+@Composable fun Login(existing:String,busy:Boolean,login:(String,String)->Unit){
     var who by remember {mutableIntStateOf(if(existing=="wife") 1 else 0)}
-    var first by remember {mutableStateOf(false)}
-    var code by remember {mutableStateOf("")}
     var password by remember {mutableStateOf("")}
-    var again by remember {mutableStateOf("")}
     Form {
         Heading("Sổ nhà mình")
-        Text("Mỗi người dùng tài khoản riêng. Lần đầu chọn Kích hoạt.")
         if(existing.isEmpty()){
-            Choices(listOf("Chồng","Vợ"),who){who=it;code="";password="";again=""}
-            Choices(listOf("Đăng nhập","Kích hoạt"),if(first) 1 else 0){first=it==1}
+            Choices(listOf("Chồng","Vợ"),who){who=it;password=""}
         } else Text(role(existing))
-        if(first) Field("Mã dùng một lần",code,true){code=it}
-        Field(if(first) "Đặt mật khẩu" else "Mật khẩu",password,true){password=it}
-        if(first && password.length in 1..7) Text("Mật khẩu ngắn dễ đoán. Bạn vẫn có thể tiếp tục.")
-        if(first) Field("Nhập lại mật khẩu",again,true){again=it}
-        Button(enabled=!busy && password.isNotEmpty() && (!first || code.isNotBlank() && password==again),
-            onClick={ login(if(who==0)"husband" else "wife",password,if(first)code else "") },modifier=Modifier.fillMaxWidth()){
-            Text(if(first)"Kích hoạt tài khoản" else "Đăng nhập")
+        Field("Mật khẩu",password,true){password=it}
+        Button(enabled=!busy && password.isNotEmpty(),
+            onClick={login(if(who==0)"husband" else "wife",password)},modifier=Modifier.fillMaxWidth()){
+            Text("Đăng nhập")
         }
+        Text("Đổi mật khẩu trong Cài đặt sau khi đăng nhập.",fontSize=13.sp)
     }
 }
 @Composable fun Settings(name:String,busy:Boolean,change:(String,String)->Unit,logout:()->Unit,theme:Int,pick:(Int)->Unit,listen:Boolean,toggle:(Boolean)->Unit,revoke:()->Unit){
@@ -253,7 +246,14 @@ class MainActivity:ComponentActivity(){
     var new by remember {mutableStateOf("")}
     var again by remember {mutableStateOf("")}
     Form {
-        Heading(role(name))
+        Heading("Cài đặt · "+role(name))
+        Text("Đổi mật khẩu",fontWeight=FontWeight.Bold)
+        Field("Mật khẩu hiện tại",old,true){old=it}
+        Field("Mật khẩu mới",new,true){new=it}
+        Field("Nhập lại",again,true){again=it}
+        Button(enabled=!busy && old.isNotEmpty() && new.isNotEmpty() && new==again && old!=new,onClick={
+            change(old,new);old="";new="";again=""
+        }){Text("Đổi mật khẩu")}
         Choices(listOf("Hệ thống","Sáng","Tối","AMOLED"),theme,pick)
         Text("Đối chiếu thông báo",fontWeight=FontWeight.Bold)
         Text("Android cấp quyền đọc thông báo toàn máy. Finance chỉ lọc các ứng dụng ví và ngân hàng hỗ trợ, lưu gợi ý số tiền trên máy, chờ bạn duyệt. Tắt để xóa gợi ý.")
@@ -262,12 +262,6 @@ class MainActivity:ComponentActivity(){
         OutlinedButton(onClick=revoke,enabled=!busy){Text("Đăng xuất thiết bị khác")}
         Text("Lương và phương án chia tiền hiển thị cho cả hai. Chi tiêu riêng chỉ hiện trên tài khoản của bạn.")
         Text("Dùng khóa màn hình hoặc sinh trắc học đã cài trên máy để mở lại sổ trên Android 11 trở lên.")
-        Field("Mật khẩu hiện tại",old,true){old=it}
-        Field("Mật khẩu mới",new,true){new=it}
-        Field("Nhập lại",again,true){again=it}
-        Button(enabled=!busy && old.isNotEmpty() && new.isNotEmpty() && new==again && old!=new,onClick={
-            change(old,new);old="";new="";again=""
-        }){Text("Đổi mật khẩu")}
         OutlinedButton(enabled=!busy,onClick=logout){Text("Đăng xuất và xóa bản lưu trên máy")}
     }
 }

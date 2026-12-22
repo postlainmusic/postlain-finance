@@ -21,7 +21,7 @@ class OfflineTest {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use { it.onActivity { a -> check(!a.isFinishing) } }
         val a=Store(ctx)
-        a.login("husband","x","fixture-husband")
+        a.login("husband","x")
         check(a.read().getJSONObject("data").getString("by")=="A")
         val row=json("op" to "put","scope" to "shared","value" to 45230,"kind" to "expense","date" to "2026-01-01","category" to "Offline test")
         check(runCatching {a.send(row)}.isFailure)
@@ -34,7 +34,11 @@ class OfflineTest {
         check(restarted.read().getJSONArray("queue").length()==0)
         restarted.send(json("op" to "put","scope" to "personal","value" to 31000,"kind" to "expense","date" to "2026-01-01","category" to "Private"))
         restarted.logout()
-        restarted.login("wife","other-fixture-password","fixture-wife")
+        restarted.login("wife","7")
+        restarted.login("wife","7","test-new")
+        restarted.logout()
+        check((runCatching {restarted.login("wife","7")}.exceptionOrNull() as? ApiError)?.status==401)
+        restarted.login("wife","test-new")
         val b=restarted.read().getJSONObject("data")
         check(b.getJSONObject("personal").getJSONArray("rows").length()==0)
         val entries=b.getJSONObject("shared").getJSONArray("rows")

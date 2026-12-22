@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createHash,randomBytes,randomUUID} from 'node:crypto'
+import {pbkdf2Sync,createHash,randomBytes,randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import worker,{report} from './worker.mjs'
@@ -34,16 +34,14 @@ if(live) {
   console.log('PASS live closed registration and unauthorized access')
   process.exit(0)
 }
-async function activate(login,proof){
-  const code=key()
-  sqlite.prepare('UPDATE accounts SET activation=? WHERE login=?').run(createHash('sha256').update(code).digest('hex'),login)
-  await call(C,'/login',{login,proof,code:'wrong'},401)
-  const result=await call(C,'/login',{login,proof,code})
-  await call(C,'/login',{login,proof,code},409)
-  return result.session
+async function signIn(login,proof){
+  const salt=key()
+  sqlite.prepare('UPDATE accounts SET salt=?,verifier=? WHERE login=?').run(salt,pbkdf2Sync(proof,salt,100000,32,'sha256').toString('base64'),login)
+  await call(C,'/login',{login,proof:key()},401)
+  return (await call(C,'/login',{login,proof})).session
 }
-const proof=key(),A=await activate('husband',key()),B=await activate('wife',proof)
-console.log('PASS fixed accounts and one-time activation')
+const proof=pbkdf2Sync('7','postlain-finance-v1/wife',600000,32,'sha256').toString('hex'),A=await signIn('husband',key()),B=await signIn('wife',proof)
+console.log('PASS password-only login and rejection of invalid credentials')
 let base=0
 async function write(k,op,fields={},status=200){
   const body={base,scope:'shared',nonce:randomUUID(),op,...fields}

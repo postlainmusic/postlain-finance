@@ -85,11 +85,10 @@ class Store(context:Context) {
             return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
         } finally { c.disconnect() }
     }
-    fun login(name:String,password:String,code:String,next:String="") = synchronized(lock) {
+    fun login(name:String,password:String,next:String="") = synchronized(lock) {
         val old=read()
         require(old.optString("login",name)==name || !old.has("session"))
         val b=json("login" to name,"proof" to proof(name,password))
-        if(code.isNotBlank()) b.put("code",code.trim())
         if(next.isNotEmpty()) b.put("next",proof(name,next))
         val result=api(if(next.isEmpty()) "login" else "password",JSONObject(),b)
         val s=if(old.optString("login")==name) old else JSONObject()
