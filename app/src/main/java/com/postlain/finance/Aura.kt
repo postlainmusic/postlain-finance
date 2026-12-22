@@ -44,13 +44,13 @@ private val AuraDark=darkColorScheme(
     val colors=if(amoled&&dark)base.copy(background=Color.Black,surface=Color(0xFF090A09),surfaceVariant=Color(0xFF151715)) else base
     val type=Typography(
         displayLarge=TextStyle(fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Medium,letterSpacing=(-1.4).sp),
-        headlineLarge=TextStyle(fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-.7).sp),
-        headlineMedium=TextStyle(fontSize=24.sp,lineHeight=29.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-.35).sp),
+        headlineLarge=TextStyle(fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-0.7).sp),
+        headlineMedium=TextStyle(fontSize=24.sp,lineHeight=29.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-0.35).sp),
         titleLarge=TextStyle(fontSize=20.sp,lineHeight=25.sp,fontWeight=FontWeight.SemiBold),
         bodyLarge=TextStyle(fontSize=16.sp,lineHeight=23.sp),
         bodyMedium=TextStyle(fontSize=14.sp,lineHeight=20.sp),
         labelLarge=TextStyle(fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold),
-        labelSmall=TextStyle(fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.SemiBold,letterSpacing=.7.sp)
+        labelSmall=TextStyle(fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.SemiBold,letterSpacing=0.7.sp)
     )
     MaterialTheme(colorScheme=colors,typography=type,content=content)
 }
