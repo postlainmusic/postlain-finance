@@ -62,6 +62,7 @@ class MainActivity:ComponentActivity(){
             if(uri?.scheme=="content" && (i.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0){seed=json("image" to uri.toString());tab=2}
         }
     }
+    fun writing()=busy || tab==2 || tab==3 || tab==5
     private val secured get()=Build.VERSION.SDK_INT>=30 && getSystemService(KeyguardManager::class.java).isDeviceSecure
     private fun unlock(){
         if(Build.VERSION.SDK_INT>=30 && secured){
@@ -81,6 +82,7 @@ class MainActivity:ComponentActivity(){
     }
     override fun onResume(){
         super.onResume()
+        Updates.checkNow(this)
         if(ready && unlocked && state.has("session") && !expired) runTask { store.sync() }
     }
     private fun runTask(success:String="",action:()->Unit){
@@ -161,6 +163,7 @@ class MainActivity:ComponentActivity(){
                         }
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                         if(message.isNotEmpty()) Text(message,color=rust,fontSize=13.sp)
+                        if(Updates.needPermission && tab!=6) TextButton(onClick={tab=6}){Text("Có bản mới · Mở Cài đặt")}
                         val queue=state.optJSONArray("queue").rows()
                         if(logged && unlocked && queue.isNotEmpty()) Text("Chờ gửi · "+queue.size+" khoản chưa tính vào số dư",color=rust)
                         when {
@@ -247,6 +250,7 @@ class MainActivity:ComponentActivity(){
     var again by remember {mutableStateOf("")}
     Form {
         Heading("Cài đặt · "+role(name))
+        UpdateSettings()
         Text("Đổi mật khẩu",fontWeight=FontWeight.Bold)
         Field("Mật khẩu hiện tại",old,true){old=it}
         Field("Mật khẩu mới",new,true){new=it}

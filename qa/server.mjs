@@ -15,7 +15,7 @@ const DB={prepare(sql){
 }}
 import {createServer} from 'node:http'
 for(const login of ['husband','wife']){
-  const proof=pbkdf2Sync(login==='wife'?'1':'x','postlain-finance-v1/'+login,600000,32,'sha256').toString('hex')
+  const proof=pbkdf2Sync(login==='wife'?'7':'x','postlain-finance-v1/'+login,600000,32,'sha256').toString('hex')
   const salt=randomBytes(32).toString('hex')
   sqlite.prepare('UPDATE accounts SET salt=?,verifier=? WHERE login=?').run(salt,pbkdf2Sync(proof,salt,100000,32,'sha256').toString('base64'),login)
 }

@@ -10,6 +10,10 @@ import java.net.URL
 @RunWith(AndroidJUnit4::class)
 class OfflineTest {
     @Test fun amounts(){
+        val release=json("package" to Updates.APP,"versionCode" to 12,"size" to 2000,"sha256" to "a".repeat(64))
+        check(Updates.eligible(release,11L))
+        check(!Updates.eligible(release,12L))
+        check(!Updates.eligible(release.put("package","other"),11L))
         check(parseAmount("Đổ xăng 70k riêng")==70000L)
         check(parseAmount("tiền nhà 4tr5")==4500000L)
         check(parseAmount("1.234.000 ₫")==1234000L)
