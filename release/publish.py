@@ -1,7 +1,7 @@
 import os, json, hashlib, urllib.request, re, subprocess, pathlib, sys
 host='https://finance.postlain.com'
 def get(path):
-    with urllib.request.urlopen(host+path,timeout=90) as resp:
+    with urllib.request.urlopen(urllib.request.Request(host+path,headers={'User-Agent':'PostlainRelease/2.0'}),timeout=90) as resp:
         if resp.geturl()!=host+path: raise RuntimeError('redirect')
         return resp.read()
 def require(ok):

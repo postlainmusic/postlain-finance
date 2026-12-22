@@ -37,7 +37,8 @@ export default {async fetch(req,env){
     const current=Number(old.customMetadata.versionCode??old.customMetadata.versioncode)
     if(req.method==='POST' && url.pathname==='/sign'){
       const c=await verify(req,origin+'/sign','finance-sign')
-      if(!c || !(Number(c.run_number)+11>current))return response(null,403)
+      if(!c)return response(null,401)
+      if(!(Number(c.run_number)+11>current))return response(null,409)
       return response(env.SIGNING)
     }
     if(req.method==='PUT' && url.pathname==='/publish'){

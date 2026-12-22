@@ -158,6 +158,12 @@ if(!live){
   assert.ok((await sync(newKey)).shared.records.length)
   await write(newKey,'remove',{id:item.event.id},403)
   await write(A,'remove',{id:item.event.id})
+  const job=await write(A,'record',{kind:'shopping',name:'Việc nhà · Vợ · 18:00 Đi chợ',due:'2026-12-22',value:0})
+  const shared=(await sync(newKey)).shared.records.find(v=>v.id===job.event.id)
+  assert.equal(shared.due,'2026-12-22')
+  await write(newKey,'record',{...shared,done:true})
+  assert.equal((await sync(A)).shared.records.find(v=>v.id===shared.id).done,true)
+  console.log('PASS shared task assigned, synced, completed by partner')
   await call(A,'/revoke',{})
   console.log('PASS sync cursor, trash, household records and ownership')
 }
