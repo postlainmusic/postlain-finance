@@ -30,12 +30,13 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
 @Composable fun Quick(data:JSONObject,seed:JSONObject,busy:Boolean,submit:(JSONObject)->Unit){
     val ctx=LocalContext.current
     val prefs=ctx.getSharedPreferences("entry-"+data.optString("by"),0)
+    val feedback=androidx.compose.ui.platform.LocalHapticFeedback.current
     val edit=seed.optBoolean("edit")
     var lane by rememberSaveable {mutableIntStateOf(if(seed.has("scope")) lanes.indexOf(seed.optString("scope")).coerceAtLeast(0) else prefs.getInt("lane",0))}
     var kind by rememberSaveable {mutableIntStateOf(kinds.indexOf(seed.optString("kind")).coerceAtLeast(0))}
     var value by rememberSaveable {mutableStateOf(seed.optString("value"))}
     var day by rememberSaveable {mutableStateOf(seed.optString("date",today()))}
-    var cat by rememberSaveable {mutableStateOf(seed.optString("category").ifEmpty{if(kind==1)"Thu khác" else "Ăn uống"})}
+    var cat by rememberSaveable {mutableStateOf(seed.optString("category").ifEmpty{when(kind){1->"Thu khác";2->"Chuyển ví";else->prefs.getString("lastExpense","Ăn uống")?:"Ăn uống"}})}
     var account by rememberSaveable {mutableStateOf(seed.optString("account",prefs.getString("wallet","Tiền mặt")?:"Tiền mặt"))}
     var to by rememberSaveable {mutableStateOf(seed.optString("to").takeUnless{it=="null"}?:"")}
     var note by rememberSaveable {mutableStateOf(seed.optString("note"))}
@@ -76,6 +77,7 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
     }
     LaunchedEffect(Unit){
         if(seed.has("image"))scan(android.net.Uri.parse(seed.getString("image")))
+        else if(seed.optBoolean("scan"))photo.launch("image/*")
         else if(value.isBlank())focus.requestFocus()
     }
     val categories=(if(kind==1) listOf("Thưởng","Làm thêm","Thu khác") else data.latest()?.optJSONArray("items").rows().map{it.optString("name")}+
@@ -96,6 +98,7 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
             decorationBox={inner->Box {if(value.isEmpty())Text(if(more)"Cơm trưa 45k" else "0 ₫",color=Color.Gray,fontSize=28.sp);inner()}})
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(if(amount==null)"Số tiền" else cash(amount),Modifier.weight(1f),fontWeight=FontWeight.Bold)
+            TextButton(enabled=!short && value.isNotEmpty() && value.length<=10 && value.all{it.isDigit()},onClick={value+="000"}){Text("000")}
             FilterChip(short,{short=!short},{Text("× 1.000")})
             TextButton(onClick={more=!more}){Text(if(more)"Bàn số" else "Nhập chữ")}
         }
@@ -107,7 +110,7 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
             Field("Danh mục",cat){cat=it.take(60)}
             Field("Tên ví",account){account=it.take(60)}
         }
-        if(seed.has("key") && lanes.indices.any {i->data.list(i,"rows").any{it.optLong("value")==amount && it.optString("date")==day}})
+        if(!edit && amount!=null && lanes.indices.any {i->data.list(i,"rows").any{it.optLong("value")==amount && it.optString("date")==day}})
             Text("Có khoản cùng ngày và số tiền. Kiểm tra xem đã ghi chưa.",color=rust)
         Button(enabled=!busy && amount!=null && amount<=1000000000000L && validDay(day) && cat.isNotBlank() && account.isNotBlank() &&
             (kind!=2 || to.isNotBlank() && to.trim()!=account.trim()),modifier=Modifier.fillMaxWidth().height(54.dp),onClick={
@@ -115,6 +118,8 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
                 "account" to account.trim(),"note" to note.trim(),"kind" to kinds[kind])
             if(kind==2)row.put("to",to.trim())
             if(edit)row.put("id",seed.getString("id"))
+            if(kind==0 && !edit)prefs.edit().putString("lastExpense",cat.trim()).apply()
+            feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             prefs.edit().putInt("lane",lane).putString("wallet",account.trim()).apply()
             submit(row)
         }){Text((if(edit)"Cập nhật" else "Lưu")+"  ·  "+cash(amount?:0))}

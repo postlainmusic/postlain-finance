@@ -27,9 +27,9 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
 
-@Composable fun Assets(data:JSONObject,busy:Boolean,send:(JSONObject)->Unit,entry:(JSONObject)->Unit){
+@Composable fun Assets(data:JSONObject,busy:Boolean,send:(JSONObject)->Unit,entry:(JSONObject)->Unit,initial:Int=0){
     var lane by remember{mutableIntStateOf(0)}
-    var type by remember{mutableIntStateOf(0)}
+    var type by remember(initial){mutableIntStateOf(initial)}
     var name by remember{mutableStateOf("")}
     var amount by remember{mutableStateOf("")}
     var saved by remember{mutableStateOf("")}

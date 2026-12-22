@@ -38,37 +38,47 @@ import androidx.compose.ui.draw.clip
     fun amount(n:Long)=if(hide)"••••" else cash(n)
     val hints=state.optJSONArray("hints").rows()
     Form {
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Caption("Quỹ chung  /  "+(c?.optString("start")?:"Chưa mở kỳ"))
-                Text(amount(r?.optLong("balance")?:data.optLong("opening")),fontSize=34.sp,fontWeight=FontWeight.Black,letterSpacing=(-1).sp)
-            }
-            IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){
-                Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn hoặc hiện số dư")
-            }
-        }
-        if(r!=null){
-            val available=r.optLong("free").coerceAtLeast(0)
-            val spent=r.optLong("spent")
-            val held=(r.optLong("balance")-available).coerceAtLeast(0)
-            val total=(available+spent+held).coerceAtLeast(1)
-            if(!hide)Row(Modifier.fillMaxWidth().height(13.dp).clip(RoundedCornerShape(3.dp))){
-                listOf(available to blue,held to Color(0xFF93A9D1),spent to Color(0xFFE29747)).forEach{(n,color)->
-                    if(n>0)Box(Modifier.weight((n.toDouble()/total).toFloat()).fillMaxHeight().background(color))
+        var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        val labels=listOf("Khả dụng","Quỹ chung","Ví riêng")
+        val sums=listOf(r?.optLong("free")?:data.optLong("opening"),r?.optLong("balance")?:data.optLong("opening"),data.getJSONObject("personal").optLong("balance"))
+        Surface(color=Color(0xFF103BC4),contentColor=Color.White,shape=RoundedCornerShape(22.dp)){
+            Box(Modifier.fillMaxWidth()){
+                Canvas(Modifier.matchParentSize()){
+                    repeat(18){i->drawCircle(Color.White.copy(alpha=.11f),size.width*(.23f+i*.014f),androidx.compose.ui.geometry.Offset(size.width*1.09f,size.height*.96f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))}
+                }
+                Column(Modifier.padding(17.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        labels.forEachIndexed{i,n->Text(n,Modifier.clickable{page=i}.padding(vertical=12.dp,horizontal=5.dp),fontSize=13.sp,color=Color.White.copy(alpha=if(page==i)1f else .72f),fontWeight=if(page==i)FontWeight.Bold else FontWeight.Normal)}
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn hoặc hiện số dư")}
+                    }
+                    Text(amount(sums[page]),fontSize=if(amount(sums[page]).length>14)24.sp else 33.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color=Color.White.copy(alpha=.22f))
+                    Spacer(Modifier.height(12.dp))
+                    if(page==2)Text("Chỉ hiển thị trên hồ sơ của bạn",fontSize=13.sp)
+                    else if(r!=null){
+                        Text("Hôm nay có thể chi  ·  "+amount(r.optLong("safeToday")),fontWeight=FontWeight.SemiBold)
+                        Text("Còn "+r.optInt("remaining")+" ngày   /   Kỳ tới "+c?.optString("next"),fontSize=12.sp)
+                    }else Text("Chưa chốt kỳ lương",fontSize=13.sp)
                 }
             }
-            Line("Còn sau dự trù",amount(r.optLong("free")))
+        }
+        Actions(go,entry)
+        if(r!=null && !hide){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("Dòng tiền chung",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
+                TextButton(onClick={go(7)}){Text("Báo cáo →")}
+            }
+            val held=(r.optLong("balance")-r.optLong("free")).coerceAtLeast(0)
+            Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)){
+                listOf(r.optLong("free") to blue,held to Color(0xFF89B7FB),r.optLong("spent") to Color(0xFFF68D62)).forEach{(n,color)->
+                    if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))
+                }
+            }
             Line("Đã dành riêng",amount(held))
-            Line("Đã chi chung",amount(spent))
-            Surface(Modifier.fillMaxWidth().clickable {go(4)},color=blue,shape=RoundedCornerShape(6.dp)){
-                Column(Modifier.padding(18.dp)){
-                    Text("Hôm nay có thể chi",fontSize=14.sp)
-                    Text(amount(r.optLong("safeToday")),fontSize=30.sp,fontWeight=FontWeight.Bold)
-                    Text("Còn "+r.optInt("remaining")+" ngày  /  Kỳ tới "+c?.optString("next"),fontSize=13.sp)
-                }
-            }
+            Line("Đã chi",amount(r.optLong("spent")))
         }
-        Line("Tiền riêng của tôi",amount(data.getJSONObject("personal").optLong("balance")))
         if(data.optString("stage")!="ACTIVE" || r?.optInt("remaining")==0){
             OutlinedButton(onClick={go(3)},modifier=Modifier.fillMaxWidth()){
                 Text(if(data.getJSONObject("pending").length()==2)"Duyệt phân bổ" else "Nhập lương và bắt đầu kỳ")
@@ -106,6 +116,8 @@ import androidx.compose.ui.draw.clip
 @Composable fun Movement(t:JSONObject,l:Int,click:()->Unit){
     val kind=t.optString("kind")
     Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+        Icon(when(kind){"income"->Icons.Rounded.SouthWest;"transfer"->Icons.Rounded.SwapHoriz;else->Icons.Rounded.NorthEast},null,Modifier.size(38.dp).background(MaterialTheme.colorScheme.secondaryContainer,CircleShape).padding(9.dp),tint=MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)){
             Text(t.optString("category"),fontWeight=FontWeight.SemiBold)
             Text(t.optString("date").takeLast(5)+" · "+(if(l==0)"Chung" else "Riêng")+" · "+t.optString("account")+

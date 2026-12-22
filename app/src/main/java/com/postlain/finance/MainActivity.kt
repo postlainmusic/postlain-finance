@@ -62,7 +62,7 @@ class MainActivity:ComponentActivity(){
             if(uri?.scheme=="content" && (i.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0){seed=json("image" to uri.toString());tab=2}
         }
     }
-    fun writing()=busy || tab==2 || tab==3 || tab==5
+    fun writing()=busy || tab==2 || tab==3 || tab==5 || tab>=10
     private val secured get()=Build.VERSION.SDK_INT>=30 && getSystemService(KeyguardManager::class.java).isDeviceSecure
     private fun unlock(){
         if(Build.VERSION.SDK_INT>=30 && secured){
@@ -125,14 +125,14 @@ class MainActivity:ComponentActivity(){
             val drafts=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             var theme by remember {mutableIntStateOf(getPreferences(0).getInt("theme",0))}
             val dark=theme>=2 || theme==0 && isSystemInDarkTheme()
-            val colors=if(dark) darkColorScheme(primary=Color(0xFFA8C6FF),background=if(theme==3)Color.Black else Color(0xFF12151A),surface=Color(0xFF171A21),secondaryContainer=Color(0xFF243754))
-                else lightColorScheme(primary=Color(0xFF174EDB),background=Color(0xFFF9F9F7),surface=Color(0xFFF9F9F7),secondaryContainer=Color(0xFFDEE9FF))
+            val colors=if(dark) darkColorScheme(primary=Color(0xFFA8C6FF),background=if(theme==3)Color.Black else Color(0xFF080F1E),surface=Color(0xFF121F33),secondaryContainer=Color(0xFF243754))
+                else lightColorScheme(primary=Color(0xFF154BE8),background=Color(0xFFF3F6FB),surface=Color(0xFFFFFFFF),secondaryContainer=Color(0xFFDEE9FF))
             MaterialTheme(colorScheme=colors){
                 val logged=state.has("session") && !expired
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
-                val menu=listOf("Nhà","Sổ","Ghi","Kế hoạch","Báo cáo")
-                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.Add,Icons.Rounded.Event,Icons.Rounded.BarChart)
+                val menu=listOf("Trang chủ","Giao dịch","Ghi","Kế hoạch","Khám phá")
+                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.Add,Icons.Rounded.Event,Icons.Rounded.GridView)
                 val goto:(Int)->Unit={tab=it}
                 val write:(JSONObject)->Unit={b->
                     if(!busy) runTask {
@@ -142,10 +142,10 @@ class MainActivity:ComponentActivity(){
                 val entry:(JSONObject)->Unit={seed=it;tab=2}
                 androidx.activity.compose.BackHandler(enabled=tab!=0 && logged && unlocked){tab=0}
                 Scaffold(bottomBar={
-                    if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.background){
+                    if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
                         menu.forEachIndexed { i,title ->
-                            NavigationBarItem(selected=tab==i,onClick={if(i==2)entry(JSONObject()) else tab=i},
-                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=colors.primary){
+                            NavigationBarItem(selected=tab==i || i==4 && tab>=5,onClick={if(i==2)entry(JSONObject()) else tab=i},
+                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF154BE8),contentColor=Color.White){
                                     Icon(icons[i],title,Modifier.padding(10.dp))
                                 } else Icon(icons[i],title)},label={if(i!=2)Text(title,fontSize=11.sp,maxLines=1)})
                         }
@@ -153,9 +153,10 @@ class MainActivity:ComponentActivity(){
                 }) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=19.dp)){
                         Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            if(tab>=5 || tab==2) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
-                            Text("POSTLAIN",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=2.sp,fontSize=14.sp)
+                            if((tab>=5 || tab==2) && unlocked && logged) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
+                            Text(if(logged && unlocked) "POSTLAIN   /   "+role(name) else "POSTLAIN   FINANCE",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=1.sp,fontSize=13.sp,maxLines=1)
                             if(logged && unlocked){
+                                IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm dịch vụ")}
                                 IconButton(onClick={tab=5}){Icon(Icons.Rounded.AccountBalanceWallet,"Ví và quỹ")}
                                 IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
                                 IconButton(onClick={tab=6}){Icon(Icons.Rounded.Settings,"Cài đặt")}
@@ -187,7 +188,10 @@ class MainActivity:ComponentActivity(){
                                 }
                             }}
                             tab==3 -> Allocation(data,busy,write)
-                            tab==4 -> Reports(data)
+                            tab==4 -> Explore(data,goto,entry)
+                            tab==7 -> Reports(data)
+                            tab==8 -> Outlook(data)
+                            tab in 10..17 -> Assets(data,busy,write,entry,tab-10)
                             tab==5 -> Assets(data,busy,write,entry)
                             else -> Settings(name,busy,{a,b->runTask("Đã đổi mật khẩu.") {store.login(name,a,b)}},{runTask {store.logout()}},
                                 theme,{theme=it;getPreferences(0).edit().putInt("theme",it).apply()},
@@ -201,9 +205,8 @@ class MainActivity:ComponentActivity(){
 }
 @Composable fun Heading(title:String)=Text(title,fontSize=26.sp,fontWeight=FontWeight.Bold,color=pine)
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit){
-    HorizontalDivider()
-    Surface(color=Color.Transparent,modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    Surface(shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
     }
 }
 @Composable fun Line(title:String,value:String){
@@ -214,13 +217,16 @@ class MainActivity:ComponentActivity(){
 }
 @Composable fun Field(title:String,value:String,password:Boolean=false,number:Boolean=false,onValue:(String)->Unit){
     OutlinedTextField(value,{v->if(!number || v.all {it in '0'..'9'} && v.length<=13) onValue(v)},
-        Modifier.fillMaxWidth(),label={Text(title)},singleLine=true,
+        Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),label={Text(title)},singleLine=true,
         visualTransformation=if(password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions=KeyboardOptions(keyboardType=when{password->KeyboardType.Password;number->KeyboardType.Number;else->KeyboardType.Text}))
 }
 @Composable fun Choices(labels:List<String>,index:Int,choose:(Int)->Unit){
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        labels.forEachIndexed { i,n-> FilterChip(index==i,{choose(i)},{Text(n)}) }
+        labels.forEachIndexed { i,n-> Surface(onClick={choose(i)},shape=RoundedCornerShape(12.dp),
+            color=if(index==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface){
+            Text(n,Modifier.padding(horizontal=14.dp,vertical=12.dp),fontSize=14.sp,fontWeight=FontWeight.Medium)
+        } }
     }
 }
 @Composable fun Form(content:@Composable ColumnScope.()->Unit){
@@ -231,7 +237,10 @@ class MainActivity:ComponentActivity(){
     var who by remember {mutableIntStateOf(if(existing=="wife") 1 else 0)}
     var password by remember {mutableStateOf("")}
     Form {
-        Heading("Sổ nhà mình")
+        Spacer(Modifier.height(32.dp))
+        Icon(Icons.Rounded.AccountBalanceWallet,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
+        Heading("Ví gia đình")
+        Text("Chọn hồ sơ để mở sổ chi tiêu.")
         if(existing.isEmpty()){
             Choices(listOf("Chồng","Vợ"),who){who=it;password=""}
         } else Text(role(existing))
