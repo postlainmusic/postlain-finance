@@ -62,7 +62,7 @@ object Updates {
                 require(eligible(info,version(current)))
                 if(!pm.canRequestPackageInstalls()){
                     needPermission=true
-                    status="Có bản mới. Cho phép Finance cập nhật ứng dụng."
+                    status="Có bản mới. Cho phép POSTLAIN Life cập nhật ứng dụng."
                     return@launch
                 }
                 needPermission=false

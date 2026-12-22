@@ -6,7 +6,7 @@ plugins {
 android {
  namespace = "com.postlain.finance"
  compileSdk = 35
- defaultConfig { applicationId = "com.postlain.finance.family"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("FINANCE_CODE")?.toInt() ?: 26; versionName = "3.0." + ((System.getenv("FINANCE_CODE")?.toInt() ?: 26) - 26) }
+ defaultConfig { applicationId = "com.postlain.finance.family"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("FINANCE_CODE")?.toInt() ?: 26; versionName = "4.0." + ((System.getenv("FINANCE_CODE")?.toInt() ?: 26) - 26).coerceAtLeast(0) }
  compileOptions {
    sourceCompatibility = JavaVersion.VERSION_17
    targetCompatibility = JavaVersion.VERSION_17
