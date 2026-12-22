@@ -42,7 +42,7 @@ object Updates {
     fun checkNow(a:MainActivity,force:Boolean=false){
         if(running || a.packageName!=APP || (a.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)return
         val prefs=a.getSharedPreferences("updates",Context.MODE_PRIVATE)
-        if(!force && System.currentTimeMillis()-prefs.getLong("checked",0)<21600000)return
+        if(!force && System.currentTimeMillis()-prefs.getLong("checked",0) in 0L..1800000L)return
         running=true
         status="Đang kiểm tra phiên bản…"
         a.lifecycleScope.launch {
@@ -93,7 +93,8 @@ object Updates {
                         val sig=requireNotNull(current.signatures)
                         require(sig.isNotEmpty() && sig.contentEquals(target.signatures))
                     }
-                    if(!a.hasWindowFocus() || a.writing()){
+                    while(a.hasWindowFocus() && a.writing()){delay(1000)}
+                    if(!a.hasWindowFocus()){
                         status="Kiểm tra lại khi đã lưu xong."
                         return@launch
                     }

@@ -23,6 +23,7 @@ class ApiError(val status:Int, val reason:String): Exception(reason)
 
 class Store(context:Context) {
     private val ctx=context.applicationContext
+    private val vault=Vault.get(ctx)
     private val prefs=ctx.getSharedPreferences("vault",Context.MODE_PRIVATE)
     fun hint(item:JSONObject?=null,remove:String="") = synchronized(lock){
         val s=read()
@@ -37,7 +38,7 @@ class Store(context:Context) {
         if(!on)s.remove("hints")
         save(s)
     }
-    companion object { private val lock=Any() }
+    companion object { val lock=Any() }
     private fun key():SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return ks.getKey("finance",null) as? SecretKey ?:
@@ -47,17 +48,23 @@ class Store(context:Context) {
             }.generateKey()
     }
     fun read():JSONObject = synchronized(lock) {
-        val encoded=prefs.getString("state",null) ?: return@synchronized JSONObject()
-        val data=Base64.decode(encoded,Base64.NO_WRAP)
+        val prior=vault.load()
+        val data=prior?:prefs.getString("state",null)?.let{Base64.decode(it,Base64.NO_WRAP)}?:return@synchronized JSONObject()
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,data,0,12))
-        JSONObject(String(cipher.doFinal(data,12,data.size-12),Charsets.UTF_8))
+        val result=JSONObject(String(cipher.doFinal(data,12,data.size-12),Charsets.UTF_8))
+        if(prior==null){
+            vault.put(data)
+            check(vault.load()?.contentEquals(data)==true)
+        }
+        if(prefs.contains("state"))prefs.edit().remove("state").commit()
+        result
     }
     private fun save(s:JSONObject) {
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())
         val bytes=cipher.iv+cipher.doFinal(s.toString().toByteArray())
-        check(prefs.edit().putString("state",Base64.encodeToString(bytes,Base64.NO_WRAP)).commit())
+        vault.put(bytes)
     }
     private fun proof(login:String,password:String):String {
         val spec=PBEKeySpec(password.toCharArray(),("postlain-finance-v1/"+login).toByteArray(),600000,256)
@@ -121,6 +128,20 @@ class Store(context:Context) {
             api("write",s,b)
         }
         sync()
+    }
+    fun poll(snapshot:JSONObject):JSONObject? {
+        val prior=snapshot.optJSONObject("data")?:return null
+        val versions=prior.optJSONObject("versions")?:return null
+        val cursor=prior.optString("today")+":"+versions.optInt("shared")+":"+versions.optInt("personal")
+        val next=api("sync?snapshot=1&since="+cursor,snapshot)
+        if(next.optBoolean("unchanged"))return null
+        return synchronized(lock){
+            val current=read()
+            if(current.optString("session")!=snapshot.optString("session") ||
+                current.optJSONObject("data")?.optJSONObject("versions").toString()!=versions.toString())return@synchronized null
+            save(current.put("data",next))
+            current
+        }
     }
     fun sync():Unit = synchronized(lock) {
         val s=read()

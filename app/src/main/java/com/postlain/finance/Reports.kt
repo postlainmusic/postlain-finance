@@ -90,6 +90,7 @@ import java.time.DayOfWeek
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     if(i==0 || i>=4)TextButton(onClick={entry(json("scope" to lanes[lane]).apply{if(i==0)put("account",n) else {put("category",n);put("value",v.optLong("value"))}})}){Text("Ghi chi")}
                     if(v.optString("by")==data.optString("by") || i==6){
+                        if(i==4 && !v.isNull("due"))TextButton(enabled=!busy,onClick={write(JSONObject(v.toString()).put("op","record").put("done",false).put("due",LocalDate.parse(v.getString("due")).plusMonths(1).toString()))}){Text("Chuyển hạn sang tháng sau")}
                         if(i in 4..6)TextButton(enabled=!busy,onClick={write(JSONObject(v.toString()).put("op","record").put("done",!v.optBoolean("done")))}){Text(if(v.optBoolean("done"))"Mở lại" else "Xong")}
                         TextButton(onClick={type=i;edit=v.getString("id");name=n;amount=v.optString("value");saved=v.optString("saved");date=if(v.isNull("due"))"" else v.optString("due")}){Text("Sửa")}
                         TextButton(enabled=!busy,onClick={write(json("op" to "remove","id" to v.getString("id")));clear()}){Text("Xóa",color=rust)}
@@ -154,6 +155,7 @@ fun csvCell(v:String):String{
             Line(k,cash(v))
             LinearProgressIndicator(progress={v.toFloat()/total.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth().height(7.dp))
         }
+        ExportFiles(rows,lanes[lane]+"-"+start)
         OutlinedButton(onClick={export.launch("Finance-"+lanes[lane]+"-"+start+".csv")}){Text("Xuất giao dịch CSV")}
         if(status.isNotEmpty())Text(status)
         if(lane==0 && period==0)data.optJSONArray("reports").rows().reversed().getOrNull(offset)?.let{r->

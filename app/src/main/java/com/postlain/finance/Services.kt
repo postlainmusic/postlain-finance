@@ -52,7 +52,7 @@ import androidx.compose.ui.draw.clip
 @Composable fun Explore(data:JSONObject,go:(Int)->Unit,entry:(JSONObject)->Unit){
     var q by remember{mutableStateOf("")}
     val links=listOf("Giao dịch và tìm kiếm" to 1,"Lương và phân bổ ngân sách" to 3,"Báo cáo và xuất CSV" to 7,"Dự báo và mô phỏng mua sắm" to 8,
-        "Ví và tài khoản" to 10,"Tài sản" to 11,"Công nợ" to 12,"Mục tiêu tiết kiệm" to 13,"Hóa đơn" to 14,"Chi hộ" to 15,"Danh sách mua sắm" to 16,"Giao dịch mẫu" to 17,"Cài đặt và cập nhật" to 6)
+        "Tính lãi kép, trả góp, chia đều, quy đổi" to 9,"Ví và tài khoản" to 10,"Tài sản" to 11,"Công nợ" to 12,"Mục tiêu tiết kiệm" to 13,"Hóa đơn" to 14,"Chi hộ" to 15,"Danh sách mua sắm" to 16,"Giao dịch mẫu" to 17,"Cài đặt và cập nhật" to 6)
     fun norm(s:String)=java.text.Normalizer.normalize(s.lowercase().replace('đ','d'),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
     val matches=links.filter{norm(it.first).contains(norm(q.trim()))}
     Form{
@@ -101,6 +101,46 @@ import androidx.compose.ui.draw.clip
                 Text("Mức chi linh hoạt hiện tại là "+cash(daily)+"/ngày. Mô phỏng trừ khoản định mua một lần, chưa tính hóa đơn mới ngoài dự trù hoặc lương tương lai.",fontSize=13.sp)
             }
             report.optJSONArray("alerts").rows().forEach{Text(it.optString("message"),color=rust)}
+        }
+    }
+}
+
+@Composable fun Calculator(){
+    var mode by remember{mutableIntStateOf(0)}
+    var principal by remember{mutableStateOf("")}
+    var months by remember{mutableStateOf("12")}
+    var rate by remember{mutableStateOf("6")}
+    var deposit by remember{mutableStateOf("0")}
+    Form{
+        Heading("Công cụ tính")
+        Choices(listOf("Lãi kép","Trả góp","Chia đều","Quy đổi"),mode){mode=it}
+        Field("Số tiền",principal,number=true){principal=it}
+        if(mode!=3)Field(if(mode==2)"Số người" else "Số tháng",months,number=true){months=it}
+        if(mode!=2)Field(if(mode==3)"Tỷ giá tự nhập" else "Lãi suất năm (%)",rate){rate=it}
+        if(mode==0)Field("Góp cuối mỗi tháng",deposit,number=true){deposit=it}
+        val p=principal.toLongOrNull()?:0L
+        val n=months.toIntOrNull()?:0
+        val r=rate.replace(',','.').toDoubleOrNull()?:-1.0
+        val m=r/1200
+        if(p<=0 || (mode!=3 && n !in 1..600) || (mode!=2 && (!r.isFinite() || r<0 || r>(if(mode==3)1000000.0 else 100.0))) || mode==0 && deposit.isBlank())Text("Kiểm tra số tiền và thông số.")
+        else Panel{
+            val f=Math.pow(1+m,n.toDouble())
+            when(mode){
+                0->{
+                    val d=deposit.toLong()
+                    val x=p*f+d*(if(m==0.0)n.toDouble() else (f-1)/m)
+                    if(x<9e18)Line("Ước tính cuối kỳ",cash(Math.round(x)))else Text("Số tiền quá lớn")
+                    Text("Lãi cố định, ghép lãi hằng tháng, chưa tính thuế và phí.")
+                }
+                1->{
+                    val x=if(m==0.0)p.toDouble()/n else p*m/(1-Math.pow(1+m,-n.toDouble()))
+                    Line("Mỗi tháng",cash(Math.round(x)))
+                    Line("Tổng lãi",cash(Math.round(x*n-p)))
+                    Text("Mô hình trả đều với lãi suất cố định, chưa gồm phí.")
+                }
+                2->{Line("Mỗi người",cash(p/n));Line("Phần lẻ",cash(p%n))}
+                else->Text("Kết quả  "+java.text.DecimalFormat("#,##0.####").format(p*r))
+            }
         }
     }
 }

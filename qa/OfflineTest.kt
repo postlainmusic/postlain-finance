@@ -19,6 +19,9 @@ class OfflineTest {
         check(parseAmount("1.234.000 ₫")==1234000L)
         check(parseAmount("50000+30000-10000")==70000L)
         check(parseAmount("0")==null)
+        check(parseAmount("50000+20000*3/2")==80000L)
+        check(parseAmount("1/0")==null)
+        check(parseAmount("1/2")==null)
         check(categoryFor("cơm trưa 45k")=="Ăn uống")
     }
     @Test fun lostResponseAndRestart(){
@@ -31,8 +34,18 @@ class OfflineTest {
         check(runCatching {a.send(row)}.isFailure)
         val restarted=Store(ctx)
         check(restarted.read().getJSONArray("queue").length()==1)
-        val encrypted=ctx.getSharedPreferences("vault",0).getString("state","")!!
+        val vault=Vault.get(ctx)
+        synchronized(Store.lock){
+        val bytes=vault.load()!!
+        val encrypted=android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)
+        check(ctx.getSharedPreferences("vault",0).edit().putString("state",encrypted).commit())
+        vault.writableDatabase.execSQL("DELETE FROM vault")
+        check(Store(ctx).read().getJSONArray("queue").length()==1)
+        check(!ctx.getSharedPreferences("vault",0).contains("state"))
+        check(vault.load()!!.contentEquals(bytes))
+        check(!String(bytes).contains("Offline test"))
         check(encrypted.isNotBlank() && !encrypted.contains("Offline test"))
+        }
         URL("http://127.0.0.1:9887/resume").readText()
         restarted.sync()
         check(restarted.read().getJSONArray("queue").length()==0)

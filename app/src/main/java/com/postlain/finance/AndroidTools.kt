@@ -20,6 +20,7 @@ class QuickWidget:AppWidgetProvider(){
     override fun onUpdate(c:Context,m:AppWidgetManager,ids:IntArray){
         for(id in ids){
             val v=RemoteViews(c.packageName,R.layout.entry)
+            v.setViewVisibility(R.id.inflow,if(m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) in 1..89)View.GONE else View.VISIBLE)
             val tall=m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)>=90
             v.setViewVisibility(R.id.more,if(tall) View.VISIBLE else View.GONE)
             mapOf(R.id.outflow to "spend",R.id.inflow to "earn",R.id.food to "food",R.id.ride to "ride").forEach { (key,n)->
@@ -52,6 +53,7 @@ class BankListener:NotificationListenerService(){
     }
 }
 fun parseAmount(text:String):Long? {
+    if(text.length>120)return null
     val lower=text.lowercase().trim()
     val compact=Regex("""(?<![\d.,])(\d{1,12})(?:[,.](\d{1,3}))?\s*(triệu|tr|nghìn|ngàn|k)(\d{0,3})(?![\p{L}\d])""").find(lower)
     if(compact!=null){
@@ -61,6 +63,23 @@ fun parseAmount(text:String):Long? {
         return (whole+(dec+tail).padEnd(scale,'0')).toLongOrNull()?.takeIf{it in 1..1000000000000L}
     }
     val clean=lower.replace(Regex("""(?i)\s*(vnd|đ|₫)$"""),"")
+    val expr=clean.replace(" ","").replace('×','*').replace('÷','/')
+    if(expr.matches(Regex("""\d{1,12}([+*/-]\d{1,12})+"""))){
+        return runCatching {
+            val nums=expr.split('+','-','*','/').map{it.toBigDecimal()}
+            var term=nums.first()
+            var sum=java.math.BigDecimal.ZERO
+            expr.filterNot{it.isDigit()}.forEachIndexed{i,op->
+                val x=nums[i+1]
+                when(op){
+                    '*'->term*=x
+                    '/'->term=term.divide(x,java.math.MathContext.DECIMAL128)
+                    else->{sum+=term;term=if(op=='+')x else -x}
+                }
+            }
+            (sum+term).longValueExact().takeIf{it in 1..1000000000000L}
+        }.getOrNull()
+    }
     if(clean.matches(Regex("""\d{1,3}([., ]\d{3})+|\d+""")))
         return clean.filter{it.isDigit()}.toLongOrNull()?.takeIf{it in 1..1000000000000L}
     if(clean.matches(Regex("""\d{1,12}(\s*[+-]\s*\d{1,12})+""")))

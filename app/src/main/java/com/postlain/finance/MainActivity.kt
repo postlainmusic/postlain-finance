@@ -131,6 +131,15 @@ class MainActivity:ComponentActivity(){
                 val logged=state.has("session") && !expired
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
+                LaunchedEffect(logged,unlocked,tab){
+                    while(logged && unlocked && tab in listOf(0,1,3,4,7,8)){
+                        delay(2500)
+                        if(busy || !hasWindowFocus())continue
+                        val previous=state
+                        val updated=withContext(Dispatchers.IO){runCatching{store.poll(previous)}.getOrNull()}
+                        if(updated!=null && !busy && previous===state)state=updated
+                    }
+                }
                 val menu=listOf("Trang chủ","Giao dịch","Ghi","Kế hoạch","Khám phá")
                 val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.Add,Icons.Rounded.Event,Icons.Rounded.GridView)
                 val goto:(Int)->Unit={tab=it}
@@ -164,7 +173,7 @@ class MainActivity:ComponentActivity(){
                         }
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                         if(message.isNotEmpty()) Text(message,color=rust,fontSize=13.sp)
-                        if(Updates.needPermission && tab!=6) TextButton(onClick={tab=6}){Text("Có bản mới · Mở Cài đặt")}
+                        if(Updates.needPermission && logged && unlocked && tab!=6) TextButton(onClick={tab=6}){Text("Có bản mới · Mở Cài đặt")}
                         val queue=state.optJSONArray("queue").rows()
                         if(logged && unlocked && queue.isNotEmpty()) Text("Chờ gửi · "+queue.size+" khoản chưa tính vào số dư",color=rust)
                         when {
@@ -191,6 +200,7 @@ class MainActivity:ComponentActivity(){
                             tab==4 -> Explore(data,goto,entry)
                             tab==7 -> Reports(data)
                             tab==8 -> Outlook(data)
+                            tab==9 -> Calculator()
                             tab in 10..17 -> Assets(data,busy,write,entry,tab-10)
                             tab==5 -> Assets(data,busy,write,entry)
                             else -> Settings(name,busy,{a,b->runTask("Đã đổi mật khẩu.") {store.login(name,a,b)}},{runTask {store.logout()}},
