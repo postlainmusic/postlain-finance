@@ -198,7 +198,7 @@ fun TodaySpace(
                 Triple("Việc nhà", "$openChores chờ", 21),
                 Triple("Sức khỏe", "$openHealth mục", 22),
                 Triple("Công việc", "$openCareer việc", 23)
-            ).forEach { (label, val, target) ->
+            ).forEach { (label, metric, target) ->
                 GlassCard(
                     modifier = Modifier.width(126.dp),
                     radius = 18.dp,
@@ -207,7 +207,7 @@ fun TodaySpace(
                 ) {
                     Text(label, fontSize = 11.sp, color = p.inkMuted, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
-                    Text(val, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1)
+                    Text(metric, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1)
                 }
             }
         }
