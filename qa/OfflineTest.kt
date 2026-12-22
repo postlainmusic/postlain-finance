@@ -9,11 +9,19 @@ import java.net.URL
 
 @RunWith(AndroidJUnit4::class)
 class OfflineTest {
+    @Test fun amounts(){
+        check(parseAmount("Đổ xăng 70k riêng")==70000L)
+        check(parseAmount("tiền nhà 4tr5")==4500000L)
+        check(parseAmount("1.234.000 ₫")==1234000L)
+        check(parseAmount("50000+30000-10000")==70000L)
+        check(parseAmount("0")==null)
+        check(categoryFor("cơm trưa 45k")=="Ăn uống")
+    }
     @Test fun lostResponseAndRestart(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use { it.onActivity { a -> check(!a.isFinishing) } }
         val a=Store(ctx)
-        a.login("husband","fixture-only-password","fixture-husband")
+        a.login("husband","x","fixture-husband")
         check(a.read().getJSONObject("data").getString("by")=="A")
         val row=json("op" to "put","scope" to "shared","value" to 45230,"kind" to "expense","date" to "2026-01-01","category" to "Offline test")
         check(runCatching {a.send(row)}.isFailure)

@@ -1,0 +1,4 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<shortcut android:shortcutId="spend" android:shortcutShortLabel="@string/spend"><intent android:action="finance.spend" android:targetPackage="com.postlain.finance.family" android:targetClass="com.postlain.finance.MainActivity"/></shortcut>
+<shortcut android:shortcutId="earn" android:shortcutShortLabel="@string/earn"><intent android:action="finance.earn" android:targetPackage="com.postlain.finance.family" android:targetClass="com.postlain.finance.MainActivity"/></shortcut>
+</shortcuts>

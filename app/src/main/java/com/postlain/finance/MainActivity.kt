@@ -29,10 +29,8 @@ import java.text.NumberFormat
 import java.time.*
 import java.util.Locale
 
-val pine=Color(0xFF113F35)
-val lime=Color(0xFFD4F897)
-val paper=Color(0xFFF4F6F0)
-val rust=Color(0xFFAB432B)
+val pine:Color @Composable get()=MaterialTheme.colorScheme.onBackground
+val rust:Color @Composable get()=MaterialTheme.colorScheme.error
 fun cash(n:Long)=NumberFormat.getIntegerInstance(Locale("vi","VN")).format(n)+" ₫"
 fun JSONArray?.rows()=(0 until (this?.length()?:0)).map { this!!.getJSONObject(it) }
 fun today()=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString()
@@ -47,6 +45,23 @@ class MainActivity:ComponentActivity(){
     private var expired by mutableStateOf(false)
     private var tab by mutableIntStateOf(0)
     private var ready by mutableStateOf(false)
+    private var seed by mutableStateOf(JSONObject())
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent)
+        route(intent)
+    }
+    private fun route(i:android.content.Intent){
+        val a=i.action
+        if(a in listOf("finance.spend","finance.earn","finance.food","finance.ride")){
+            seed=json("kind" to if(a=="finance.earn") "income" else "expense",
+                "category" to when(a){"finance.food"->"Ăn uống";"finance.ride"->"Đi lại";else->""})
+            tab=2
+        }
+        if(a==android.content.Intent.ACTION_SEND){
+            val uri=i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+            if(uri?.scheme=="content" && (i.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0){seed=json("image" to uri.toString());tab=2}
+        }
+    }
     private val secured get()=Build.VERSION.SDK_INT>=30 && getSystemService(KeyguardManager::class.java).isDeviceSecure
     private fun unlock(){
         if(Build.VERSION.SDK_INT>=30 && secured){
@@ -103,36 +118,55 @@ class MainActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store=Store(this)
         runTask { }
+        route(intent)
         setContent {
-            MaterialTheme(colorScheme=lightColorScheme(primary=pine,background=paper,surface=paper,secondaryContainer=lime)){
+            val drafts=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            var theme by remember {mutableIntStateOf(getPreferences(0).getInt("theme",0))}
+            val dark=theme>=2 || theme==0 && isSystemInDarkTheme()
+            val colors=if(dark) darkColorScheme(primary=Color(0xFFA8C6FF),background=if(theme==3)Color.Black else Color(0xFF12151A),surface=Color(0xFF171A21),secondaryContainer=Color(0xFF243754))
+                else lightColorScheme(primary=Color(0xFF174EDB),background=Color(0xFFF9F9F7),surface=Color(0xFFF9F9F7),secondaryContainer=Color(0xFFDEE9FF))
+            MaterialTheme(colorScheme=colors){
                 val logged=state.has("session") && !expired
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
-                val menu=listOf("Tổng quan","Thu chi","Chia tiền","Cá nhân")
-                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.PieChart,Icons.Rounded.Person)
+                val menu=listOf("Nhà","Sổ","Ghi","Kế hoạch","Báo cáo")
+                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.ReceiptLong,Icons.Rounded.Add,Icons.Rounded.Event,Icons.Rounded.BarChart)
+                val goto:(Int)->Unit={tab=it}
+                val write:(JSONObject)->Unit={b->
+                    if(!busy) runTask {
+                        store.send(b)
+                    }
+                }
+                val entry:(JSONObject)->Unit={seed=it;tab=2}
+                androidx.activity.compose.BackHandler(enabled=tab!=0 && logged && unlocked){tab=0}
                 Scaffold(bottomBar={
-                    if(logged && unlocked && data!=null) NavigationBar(containerColor=Color.White){
+                    if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.background){
                         menu.forEachIndexed { i,title ->
-                            NavigationBarItem(selected=tab==i,onClick={ tab=i },
-                                icon={ Icon(icons[i],null) },label={Text(title,fontSize=11.sp,maxLines=1)})
+                            NavigationBarItem(selected=tab==i,onClick={if(i==2)entry(JSONObject()) else tab=i},
+                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=colors.primary){
+                                    Icon(icons[i],title,Modifier.padding(10.dp))
+                                } else Icon(icons[i],title)},label={if(i!=2)Text(title,fontSize=11.sp,maxLines=1)})
                         }
                     }
                 }) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=18.dp)){
-                        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Text("POSTLAIN  /  FINANCE",Modifier.weight(1f),fontWeight=FontWeight.Bold,color=pine,letterSpacing=1.sp)
-                            if(logged && unlocked) IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
+                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=19.dp)){
+                        Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            if(tab>=5 || tab==2) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
+                            Text("POSTLAIN",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=2.sp,fontSize=14.sp)
+                            if(logged && unlocked){
+                                IconButton(onClick={tab=5}){Icon(Icons.Rounded.AccountBalanceWallet,"Ví và quỹ")}
+                                IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
+                                IconButton(onClick={tab=6}){Icon(Icons.Rounded.Person,"Tài khoản")}
+                            }
                         }
-                        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if(message.isNotEmpty()) Text(message,color=rust)
+                        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                        if(message.isNotEmpty()) Text(message,color=rust,fontSize=13.sp)
                         val queue=state.optJSONArray("queue").rows()
                         if(logged && unlocked && queue.isNotEmpty()) Text("Chờ gửi · "+queue.size+" khoản chưa tính vào số dư",color=rust)
-                        val send:(JSONObject)->Unit={ b -> runTask {store.send(b)} }
                         when {
                             !ready -> Unit
                             !logged -> Login(name,busy){n,p,c ->
                                 unlocked=true
-                                tab=0
                                 runTask {store.login(n,p,c)}
                             }
                             !unlocked -> {
@@ -140,10 +174,21 @@ class MainActivity:ComponentActivity(){
                                 Button(onClick={unlock()},enabled=!busy){Text("Mở khóa · "+role(name))}
                             }
                             data==null -> Text("Bấm làm mới để tải sổ lần đầu.")
-                            tab==0 -> Dashboard(data){tab=it}
-                            tab==1 -> Ledger(data,queue,busy,send)
-                            tab==2 -> Allocation(data,busy,send)
-                            else -> Settings(name,busy,{a,b->runTask {store.login(name,a,"",b)}},{runTask {store.logout()}})
+                            tab==0 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
+                            tab==1 -> Ledger(data,queue,busy,write,entry)
+                            tab==2 -> drafts.SaveableStateProvider(seed.hashCode()) { Quick(data,seed,busy){b->
+                                if(!busy){
+                                    val hint=seed.optString("key")
+                                    runTask {store.send(b);if(hint.isNotEmpty())store.hint(remove=hint)}
+                                    tab=1
+                                }
+                            }}
+                            tab==3 -> Allocation(data,busy,write)
+                            tab==4 -> Reports(data)
+                            tab==5 -> Assets(data,busy,write,entry)
+                            else -> Settings(name,busy,{a,b->runTask {store.login(name,a,"",b)}},{runTask {store.logout()}},
+                                theme,{theme=it;getPreferences(0).edit().putInt("theme",it).apply()},
+                                state.optBoolean("listen"),{on->runTask{store.listen(on)}},{runTask{store.revoke()}})
                         }
                     }
                 }
@@ -151,11 +196,11 @@ class MainActivity:ComponentActivity(){
         }
     }
 }
-
 @Composable fun Heading(title:String)=Text(title,fontSize=26.sp,fontWeight=FontWeight.Bold,color=pine)
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit){
-    Surface(color=Color.White,shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    HorizontalDivider()
+    Surface(color=Color.Transparent,modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
     }
 }
 @Composable fun Line(title:String,value:String){
@@ -193,26 +238,34 @@ class MainActivity:ComponentActivity(){
             Choices(listOf("Đăng nhập","Kích hoạt"),if(first) 1 else 0){first=it==1}
         } else Text(role(existing))
         if(first) Field("Mã dùng một lần",code,true){code=it}
-        Field(if(first) "Đặt mật khẩu · tối thiểu 10 ký tự" else "Mật khẩu",password,true){password=it}
+        Field(if(first) "Đặt mật khẩu" else "Mật khẩu",password,true){password=it}
+        if(first && password.length in 1..7) Text("Mật khẩu ngắn dễ đoán. Bạn vẫn có thể tiếp tục.")
         if(first) Field("Nhập lại mật khẩu",again,true){again=it}
-        Button(enabled=!busy && password.length>=10 && (!first || code.isNotBlank() && password==again),
+        Button(enabled=!busy && password.isNotEmpty() && (!first || code.isNotBlank() && password==again),
             onClick={ login(if(who==0)"husband" else "wife",password,if(first)code else "") },modifier=Modifier.fillMaxWidth()){
             Text(if(first)"Kích hoạt tài khoản" else "Đăng nhập")
         }
     }
 }
-@Composable fun Settings(name:String,busy:Boolean,change:(String,String)->Unit,logout:()->Unit){
+@Composable fun Settings(name:String,busy:Boolean,change:(String,String)->Unit,logout:()->Unit,theme:Int,pick:(Int)->Unit,listen:Boolean,toggle:(Boolean)->Unit,revoke:()->Unit){
+    val ctx=androidx.compose.ui.platform.LocalContext.current
     var old by remember {mutableStateOf("")}
     var new by remember {mutableStateOf("")}
     var again by remember {mutableStateOf("")}
     Form {
         Heading(role(name))
+        Choices(listOf("Hệ thống","Sáng","Tối","AMOLED"),theme,pick)
+        Text("Đối chiếu thông báo",fontWeight=FontWeight.Bold)
+        Text("Android cấp quyền đọc thông báo toàn máy. Finance chỉ lọc các ứng dụng ví và ngân hàng hỗ trợ, lưu gợi ý số tiền trên máy, chờ bạn duyệt. Tắt để xóa gợi ý.")
+        Row {Switch(checked=listen,onCheckedChange=toggle,enabled=!busy)
+            TextButton(onClick={ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}){Text("Quyền thông báo")}}
+        OutlinedButton(onClick=revoke,enabled=!busy){Text("Đăng xuất thiết bị khác")}
         Text("Lương và phương án chia tiền hiển thị cho cả hai. Chi tiêu riêng chỉ hiện trên tài khoản của bạn.")
         Text("Dùng khóa màn hình hoặc sinh trắc học đã cài trên máy để mở lại sổ trên Android 11 trở lên.")
         Field("Mật khẩu hiện tại",old,true){old=it}
-        Field("Mật khẩu mới · từ 10 ký tự",new,true){new=it}
+        Field("Mật khẩu mới",new,true){new=it}
         Field("Nhập lại",again,true){again=it}
-        Button(enabled=!busy && old.isNotBlank() && new.length>=10 && new==again && old!=new,onClick={
+        Button(enabled=!busy && old.isNotEmpty() && new.isNotEmpty() && new==again && old!=new,onClick={
             change(old,new);old="";new="";again=""
         }){Text("Đổi mật khẩu")}
         OutlinedButton(enabled=!busy,onClick=logout){Text("Đăng xuất và xóa bản lưu trên máy")}

@@ -6,16 +6,17 @@ plugins {
 android {
  namespace = "com.postlain.finance"
  compileSdk = 35
- defaultConfig { applicationId = "com.postlain.finance"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "0.2.0" }
+ defaultConfig { applicationId = "com.postlain.finance.family"; minSdk = 26; targetSdk = 35; versionCode = 10; versionName = "1.0.0" }
  compileOptions {
    sourceCompatibility = JavaVersion.VERSION_17
    targetCompatibility = JavaVersion.VERSION_17
  }
  kotlinOptions { jvmTarget = "17" }
- buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("debug") } }
  buildFeatures { compose = true }
 }
 dependencies {
+ implementation("com.google.mlkit:text-recognition:16.0.1")
+ implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
  implementation("androidx.work:work-runtime-ktx:2.10.0")
  implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
  implementation(platform("androidx.compose:compose-bom:2024.12.01"))

@@ -106,10 +106,21 @@ function plan(input,salaries) {
     const desired=x.target?Math.min(x.value,pos(x.target-x.saved)):x.value
     x.funded=take(desired)
   }
+  if(input.mode==='pool' && left){
+    check(!seen.has('Chung còn lại'))
+    items.push({name:'Chung còn lại',value:left,funded:left,type:'budget',repeat:false,saved:0,target:0})
+    left=0
+  }
   const shared=total-left
   const mode=input.mode??'income'
   let a
-  if(mode==='income') a=total?portion(shared,A,total):0
+  if(mode==='same') a=A-Math.floor(left/2)
+  else if(mode==='adaptive'){
+    const netA=pos(A-amount(input.obligationA??0)),netB=pos(B-amount(input.obligationB??0))
+    a=netA+netB?portion(shared,netA,netA+netB):Math.floor(shared/2)
+    a=Math.min(A,Math.max(shared-B,a))
+  }
+  else if(mode==='income'||mode==='pool') a=total?portion(shared,A,total):0
   else if(mode==='equal') a=Math.floor(shared/2)
   else if(mode==='fixed') a=amount(input.a)
   else if(mode==='custom'){
@@ -122,7 +133,7 @@ function plan(input,salaries) {
     personal:{A:A-a,B:B-shared+a}, approvals:[]}
 }
 function state() {
-  return {cycles:[],pending:{},draft:null,entries:new Map(),refs:new Set()}
+  return {cycles:[],pending:{},draft:null,records:new Map(),trash:new Map(),entries:new Map(),refs:new Set()}
 }
 const active=s=>s.cycles.at(-1)
 function apply(s,e) {
@@ -141,7 +152,10 @@ function apply(s,e) {
         s.draft=null
       }
       break
-    case 'delete': s.entries.delete(e.id); break
+    case 'record': s.records.set(e.id,e.record); break
+    case 'remove': s.records.delete(e.id); break
+    case 'restore': s.entries.set(e.id,s.trash.get(e.id)); s.trash.delete(e.id); break
+    case 'delete': s.trash.set(e.id,s.entries.get(e.id)); s.entries.delete(e.id); break
     case 'put':
       s.entries.set(e.id,e.entry)
       if(e.entry.ref) s.refs.add(e.entry.ref)
@@ -166,6 +180,20 @@ function command(s,x,by,id,personal,today) {
     check(s.draft && !s.draft.approvals.includes(by),409,'approval_conflict')
     check(!s.draft.gap || x.acceptGap===true,422,'mandatory_shortfall')
     return {op,by,id}
+  }
+  if(op==='record'||op==='remove'){
+    const old=s.records.get(x.id)
+    check(!x.id || old && (old.by===by || old.kind==='shopping'),403,'forbidden')
+    if(op==='remove'){check(old);return {op,by,id:x.id}}
+    check(['asset','debt','goal','favorite','shopping','wallet','advance','bill'].includes(x.kind))
+    check(!old || old.kind===x.kind)
+    const record={id:old?.id??id,by:old?.by??by,kind:x.kind,name:label(x.name),value:amount(x.value),
+      saved:amount(x.saved??0),due:x.due?date(x.due):null,done:x.done===true}
+    return {op,by,id:record.id,record}
+  }
+  if(op==='restore'){
+    check(s.trash.get(x.id)?.by===by,403,'forbidden')
+    return {op,by,id:x.id}
   }
   const old=x.id?s.entries.get(x.id):null
   if(x.id) check(old && old.by===by,403,'forbidden')
@@ -295,7 +323,7 @@ function view(shared,privateState,by,today) {
       if(t.to) add(t.to,t.value)
       return {...t,cycleId:shared.cycles.find(c=>t.date>=c.start && (!c.end||t.date<c.end))?.id??null}
     })
-    return {rows,accountMovements:Object.fromEntries(accounts)}
+    return {rows,records:[...s.records.values()],trash:[...s.trash.values()],accountMovements:Object.fromEntries(accounts)}
   }
   const personal=ledger(privateState)
   personal.balance=sum(shared.cycles.map(c=>c.plan.personal[by]))+sum(Object.values(personal.accountMovements))
@@ -337,7 +365,7 @@ async function api(req,db,limit) {
   }
   const q=(sql,...args)=>db.prepare(sql).bind(...args)
   const now=Date.now(),id=crypto.randomUUID()
-  check(['/login','/password','/logout','/sync','/write'].includes(path),404,'closed')
+  check(['/login','/password','/logout','/revoke','/sync','/write'].includes(path),404,'closed')
   if(path==='/login'||path==='/password'){
     if(limit) check((await limit.limit({key:req.headers.get('CF-Connecting-IP')??'unknown'})).success,429,'slow_down')
     check(['husband','wife'].includes(x.login))
@@ -366,6 +394,10 @@ async function api(req,db,limit) {
   const digestKey=await hash(key.slice(7))
   const user=await q('SELECT s.uid FROM sessions s JOIN accounts a ON a.uid=s.uid AND a.generation=s.generation WHERE s.digest=? AND s.expires>?',digestKey,now).first()
   check(user,401,'unauthorized')
+  if(path==='/revoke'){
+    await q('DELETE FROM sessions WHERE uid=? AND digest<>?',user.uid,digestKey).run()
+    return {ok:true}
+  }
   if(path==='/logout'){
     await q('DELETE FROM sessions WHERE digest=?',digestKey).run()
     return {ok:true}
@@ -374,6 +406,11 @@ async function api(req,db,limit) {
   const h=await q('SELECT id,a,b FROM households WHERE a=? OR b=?',uid,uid).first()
   check(h,403,'no_household')
   const by=h.a===uid?'A':'B'
+  const stamp=dateVN()
+  if(get && url.searchParams.has('since')){
+    const v=await q("SELECT coalesce(max(CASE WHEN lane='shared' THEN version END),0) AS shared,coalesce(max(CASE WHEN lane=? THEN version END),0) AS personal FROM events WHERE household=? AND lane IN ('shared',?)",uid,h.id,uid).first()
+    if(url.searchParams.get('since')===[stamp,v.shared,v.personal].join(':')) return {unchanged:true}
+  }
   const shared=state(),personal=state(),versions={shared:0,personal:0},changes=[]
   const cursor=k=>Number(url.searchParams.get(k)??0)
   // Replay only caller-visible lanes. The primary key serializes concurrent writers.

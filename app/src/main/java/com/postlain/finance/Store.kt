@@ -24,6 +24,19 @@ class ApiError(val status:Int, val reason:String): Exception(reason)
 class Store(context:Context) {
     private val ctx=context.applicationContext
     private val prefs=ctx.getSharedPreferences("vault",Context.MODE_PRIVATE)
+    fun hint(item:JSONObject?=null,remove:String="") = synchronized(lock){
+        val s=read()
+        if(s.has("session")){
+            val list=s.optJSONArray("hints").rows().filter {it.optString("key")!=remove}.toMutableList()
+            if(item!=null && s.optBoolean("listen") && list.none{it.optString("key")==item.optString("key")}) list.add(item)
+            save(s.put("hints",JSONArray(list.takeLast(30))))
+        }
+    }
+    fun listen(on:Boolean) = synchronized(lock) {
+        val s=read().put("listen",on)
+        if(!on)s.remove("hints")
+        save(s)
+    }
     companion object { private val lock=Any() }
     private fun key():SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -55,8 +68,8 @@ class Store(context:Context) {
         val c=URL("https://postlain-finance.postlain-music.workers.dev/"+path).openConnection() as HttpURLConnection
         try {
             c.instanceFollowRedirects=false
-            c.connectTimeout=10000
-            c.readTimeout=20000
+            c.connectTimeout=4500
+            c.readTimeout=9000
             if(s.has("session")) c.setRequestProperty("Authorization","Bearer "+s.getString("session"))
             if(body!=null) {
                 c.requestMethod="POST"
@@ -83,6 +96,7 @@ class Store(context:Context) {
         save(s.put("session",result.getString("session")).put("login",name))
         sync()
     }
+    fun revoke() = synchronized(lock) { api("revoke",read(),JSONObject()); Unit }
     fun logout() = synchronized(lock) {
         val s=read()
         check((s.optJSONArray("queue")?.length()?:0)==0)
@@ -99,7 +113,7 @@ class Store(context:Context) {
         val scope=b.optString("scope","shared")
         val base=s.getJSONObject("data").getJSONObject("versions").getInt(scope)
         b.put("scope",scope).put("nonce",UUID.randomUUID().toString()).put("base",base)
-        if(b.getString("op")=="put" && !b.has("id")){
+        if(b.getString("op") in listOf("put","record") && !b.has("id")){
             val q=s.optJSONArray("queue")?:JSONArray()
             save(s.put("queue",q.put(b)))
             schedule()
@@ -114,7 +128,11 @@ class Store(context:Context) {
         if(!s.has("session")) return@synchronized
         val q=s.optJSONArray("queue")?:JSONArray()
         fun refresh():JSONObject {
-            val data=api("sync?snapshot=1",s)
+            val prior=s.optJSONObject("data")
+            val versions=prior?.optJSONObject("versions")
+            val cursor=if(prior!=null && versions!=null) "&since="+prior.optString("today")+":"+versions.optInt("shared")+":"+versions.optInt("personal") else ""
+            val data=api("sync?snapshot=1"+cursor,s)
+            if(data.optBoolean("unchanged") && prior!=null) return prior
             save(s.put("data",data))
             return data
         }

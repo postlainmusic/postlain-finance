@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/slate" android:orientation="vertical" android:padding="5dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center">
+<TextView android:id="@+id/outflow" android:text="− Chi" android:textSize="17sp" android:textStyle="bold" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+<TextView android:id="@+id/inflow" android:text="+ Thu" android:textSize="17sp" android:textStyle="bold" android:textColor="#ACCAFF" android:gravity="center" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/more" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone">
+<TextView android:id="@+id/food" android:text="Ăn uống" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+<TextView android:id="@+id/ride" android:text="Đi lại" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+</LinearLayout>
+</LinearLayout>

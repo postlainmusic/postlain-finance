@@ -148,3 +148,18 @@ const midday=report({...snapshot,end:null},
 assert.equal(midday.safeToday,42857)
 assert.equal(midday.projected,1200000)
 console.log('PASS daily allowance, bill settlement and forecast')
+if(!live){
+  const state=await sync(A)
+  const cursor=[state.today,state.versions.shared,state.versions.personal].join(':')
+  assert.equal((await call(A,'/sync?since='+cursor)).unchanged,true)
+  base=state.versions.shared
+  const entry=await write(A,'put',tx)
+  await write(A,'delete',{id:entry.event.id})
+  await write(A,'restore',{id:entry.event.id})
+  const item=await write(A,'record',{name:'Rent',kind:'bill',value:5000000})
+  assert.ok((await sync(newKey)).shared.records.length)
+  await write(newKey,'remove',{id:item.event.id},403)
+  await write(A,'remove',{id:item.event.id})
+  await call(A,'/revoke',{})
+  console.log('PASS sync cursor, trash, household records and ownership')
+}

@@ -1,11 +1,31 @@
-name: Android APK
+name: Finance release and device checks
 on:
   push:
     branches: [ main ]
-    paths-ignore: ['qa/**', '.github/workflows/device.yml', 'backend/**', '.github/workflows/finance.yml', 'docs/**', '**.md']
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+      device: ${{ steps.diff.outputs.device }}
+      backend: ${{ steps.diff.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: diff
+        run: |
+          git diff --name-only "${{ github.event.before }}" HEAD >/tmp/changed || echo .github/workflows/android.yml >/tmp/changed
+          if grep -Eq '^(app/|.github/|gradle|.*gradle.kts)' /tmp/changed; then echo android=yes >> "$GITHUB_OUTPUT"; fi
+          if grep -Eq '^(app/|.github/|qa/|backend/|gradle|.*gradle.kts)' /tmp/changed; then echo device=yes >> "$GITHUB_OUTPUT"; fi
+          if grep -Eq '^(backend/|.github/)' /tmp/changed; then echo backend=yes >> "$GITHUB_OUTPUT"; fi
   build:
+    needs: changes
+    if: needs.changes.outputs.android == 'yes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,15 +37,60 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false
-      - name: Build and verify APK
+      - name: Assemble unsigned release
         run: |
-          gradle :app:assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk POSTLAIN-Finance-0.2.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose POSTLAIN-Finance-0.2.0.apk
-          sha256sum POSTLAIN-Finance-0.2.0.apk
+          gradle :app:assembleRelease --stacktrace --build-cache
+          mkdir -p package
+          cp app/build/outputs/apk/release/app-release-unsigned.apk package/finance.apk
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" package/apksigner.jar
+          cd package && sha256sum *
       - uses: actions/upload-artifact@v4
         with:
-          name: postlain-finance-apk
-          path: POSTLAIN-Finance-0.2.0.apk
+          name: finance-signing-input
+          path: package/
+          retention-days: 2
           if-no-files-found: error
-
+  device:
+    needs: changes
+    if: needs.changes.outputs.device == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Isolate emulator from production
+        run: |
+          sudo chown "$(whoami)" /dev/kvm
+          sed -i 's|https://postlain-finance.postlain-music.workers.dev|http://127.0.0.1:9887|' app/src/main/java/com/postlain/finance/Store.kt
+          sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
+          mkdir -p app/src/androidTest/java/com/postlain/finance
+          cp qa/OfflineTest.kt app/src/androidTest/java/com/postlain/finance/
+          echo 'android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"' >> app/build.gradle.kts
+          echo 'dependencies { androidTestImplementation("androidx.test.ext:junit:1.2.1"); androidTestImplementation("androidx.test:runner:1.6.2") }' >> app/build.gradle.kts
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          script: bash qa/test.sh
+  qualify:
+    needs: changes
+    if: needs.changes.outputs.backend == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node backend/qualify.mjs
+      - run: node backend/qualify.mjs --live
