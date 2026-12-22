@@ -53,7 +53,7 @@ export default {async fetch(req,env){
       const versionCode=Number(c.run_number)+11
       const length=Number(req.headers.get('content-length'))
       if(!Number.isSafeInteger(versionCode)||!(versionCode>current)||!(length>0 && length<=150000000))return response(null,409)
-      const customMetadata={version:'4.0.'+(versionCode-26),versionCode:String(versionCode),sha256:sha}
+      const customMetadata={version:'5.0.'+(versionCode-26),versionCode:String(versionCode),sha256:sha}
       const done=await env.FILES.put('latest.apk',req.body,{onlyIf:{etagMatches:old.etag},sha256:sha,customMetadata})
       return response(null,done?200:409)
     }

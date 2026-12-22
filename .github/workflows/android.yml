@@ -57,8 +57,8 @@ jobs:
           retention-days: 2
           if-no-files-found: error
   device:
-    needs: changes
-    if: needs.changes.outputs.device == 'yes'
+    needs: [changes, build, qualify]
+    if: always() && needs.changes.outputs.device == 'yes' && (needs.build.result == 'success' || needs.changes.outputs.android != 'yes') && (needs.qualify.result == 'success' || needs.changes.outputs.backend != 'yes')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -73,6 +73,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
+      - name: Cache Android AVD (API 34)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64-v1
       - name: Isolate emulator from production
         run: |
           sudo chown "$(whoami)" /dev/kvm
@@ -86,6 +94,8 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash qa/test.sh
   qualify:
@@ -139,6 +149,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: signed-candidate
+      - name: Restore Android AVD cache (API 34)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64-v1
       - run: |
           sudo chown "$(whoami)" /dev/kvm
           curl -fsS https://finance.postlain.com/download -o previous.apk
@@ -146,6 +163,9 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
           script: bash release/upgrade.sh
   publish:
     needs: upgrade
