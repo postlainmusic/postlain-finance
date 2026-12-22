@@ -1,0 +1,35 @@
+package com.postlain.finance
+
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.net.URL
+
+@RunWith(AndroidJUnit4::class)
+class OfflineTest {
+    @Test fun lostResponseAndRestart(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use { it.onActivity { a -> check(!a.isFinishing) } }
+        val a=Store(ctx)
+        a.login("husband","fixture-only-password","fixture-husband")
+        check(a.read().getJSONObject("data").getString("by")=="A")
+        val row=json("op" to "put","scope" to "shared","value" to 45230,"kind" to "expense","date" to "2026-01-01","category" to "Offline test")
+        check(runCatching {a.send(row)}.isFailure)
+        val restarted=Store(ctx)
+        check(restarted.read().getJSONArray("queue").length()==1)
+        val encrypted=ctx.getSharedPreferences("vault",0).getString("state","")!!
+        check(encrypted.isNotBlank() && !encrypted.contains("Offline test"))
+        URL("http://127.0.0.1:9887/resume").readText()
+        restarted.sync()
+        check(restarted.read().getJSONArray("queue").length()==0)
+        restarted.send(json("op" to "put","scope" to "personal","value" to 31000,"kind" to "expense","date" to "2026-01-01","category" to "Private"))
+        restarted.logout()
+        restarted.login("wife","other-fixture-password","fixture-wife")
+        val b=restarted.read().getJSONObject("data")
+        check(b.getJSONObject("personal").getJSONArray("rows").length()==0)
+        val entries=b.getJSONObject("shared").getJSONArray("rows")
+        check(entries.length()==1 && entries.getJSONObject(0).getLong("value")==45230L)
+    }
+}
