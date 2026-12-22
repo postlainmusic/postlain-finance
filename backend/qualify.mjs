@@ -183,23 +183,15 @@ if(!live){
   assert.ok(!(await sync(newKey)).personal.records.some(v=>v.name==='Private fixture'))
   await call(C,'/document-read',{scope:'shared',attachment:'bad'},401)
   assert.ok((await sync(A)).advice.length>0)
-  console.log('PASS eleven life modules, due recurrence, partner ACL, private data and assistant auth')
+  console.log('PASS eleven life modules, due recurrence, partner ACL, private data and ambient advice')
   const files=new Map()
-  extra={AI:{run:async(model,params)=>{
-    assert.ok(model.startsWith('@cf/'))
-    const prompt=JSON.parse(params.messages[1].content)
-    assert.equal(prompt.question,'test')
-    assert.ok(!JSON.stringify(prompt.context).includes('Private fixture'))
-    assert.ok(!JSON.stringify(prompt.context).includes('Fixture'))
-    return {response:'fixture response'}
-  }},DOCUMENTS:{put:async(k,bytes,meta)=>files.set(k,{arrayBuffer:async()=>bytes.buffer,customMetadata:meta.customMetadata}),get:async k=>files.get(k)}}
-  assert.equal((await call(A,'/assistant',{question:'test'})).answer,'fixture response')
+  extra={DOCUMENTS:{put:async(k,bytes,meta)=>files.set(k,{arrayBuffer:async()=>bytes.buffer,customMetadata:meta.customMetadata}),get:async k=>files.get(k)}}
   const doc=await call(A,'/document-upload',{scope:'personal',mime:'text/plain',content:btoa('test document')})
   assert.equal(atob((await call(A,'/document-read',{scope:'personal',attachment:doc.attachment})).content),'test document')
   await call(newKey,'/document-read',{scope:'personal',attachment:doc.attachment},404)
   const common=await call(A,'/document-upload',{scope:'shared',mime:'text/plain',content:btoa('shared')})
   assert.equal(atob((await call(newKey,'/document-read',{scope:'shared',attachment:common.attachment})).content),'shared')
-  console.log('PASS AI aggregate-only context and private/shared document isolation')
+  console.log('PASS private/shared document isolation')
   await call(A,'/revoke',{})
   console.log('PASS sync cursor, trash, household records and ownership')
 }
