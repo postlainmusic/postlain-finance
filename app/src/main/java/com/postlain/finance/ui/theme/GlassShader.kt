@@ -30,10 +30,10 @@ private const val CAUSTIC_AGSL = """
 uniform float2 uRes;
 uniform float uTime;
 uniform float2 uTilt;
-uniform half4 uBase;
-uniform half4 uGlowA;
-uniform half4 uGlowB;
-uniform half4 uAccent;
+layout(color) uniform half4 uBase;
+layout(color) uniform half4 uGlowA;
+layout(color) uniform half4 uGlowB;
+layout(color) uniform half4 uAccent;
 
 half4 main(float2 coord) {
     float2 uv = coord / max(uRes, float2(1.0));
