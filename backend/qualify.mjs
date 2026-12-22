@@ -181,8 +181,6 @@ if(!live){
   const privateBase=(await sync(A)).versions.personal
   await write(A,'record',{base:privateBase,scope:'personal',kind:'life',domain:'health',assignee:'private',name:'Private fixture',value:0})
   assert.ok(!(await sync(newKey)).personal.records.some(v=>v.name==='Private fixture'))
-  await call(C,'/assistant',{question:'test'},401)
-  await call(A,'/assistant',{question:'test'},503)
   await call(C,'/document-read',{scope:'shared',attachment:'bad'},401)
   assert.ok((await sync(A)).advice.length>0)
   console.log('PASS eleven life modules, due recurrence, partner ACL, private data and assistant auth')
