@@ -1,25 +1,25 @@
 # POSTLAIN Finance · Backend v1
 
-Một Worker, một D1. Android hiện vẫn dùng dữ liệu minh họa. Không nhập thông tin ngân hàng, OTP hoặc dữ liệu thật vào repo, log hay bộ test.
+Một Worker, một D1. Android 0.2 dùng dữ liệu thật và lưu hàng đợi thu chi đã mã hóa. Không nhập thông tin ngân hàng, OTP hoặc dữ liệu thật vào repo, log hay bộ test.
 
 ## Dịch vụ
 
 - https://postlain-finance.postlain-music.workers.dev/health kiểm tra đường tới D1.
 - Chạy `node backend/qualify.mjs` bằng Node 24 ở thư mục gốc. SQLite trong bộ nhớ, không cần cài package.
-- `node backend/qualify.mjs --live` tạo ba danh tính ngẫu nhiên và một hộ thử nghiệm trên API đang chạy. Chỉ dùng dữ liệu tổng hợp. Mỗi lần chạy tạo dữ liệu độc lập. CI thử local và live sau thay đổi backend. CI không tự triển khai Worker.
-- Để triển khai lại, chạy schema.sql trên D1 postlain-finance, tải worker.mjs dưới dạng ES module, compatibility_date 2025-09-01. Gắn D1 tên DB và rate limit REGISTRATION (10 yêu cầu mỗi 60 giây theo IP, namespace 61225). Kiểm tra bindings và chạy lại test live. Schema khởi tạo không xóa dữ liệu.
+- `node backend/qualify.mjs --live` chỉ kiểm tra health và từ chối truy cập trái phép trên API đang chạy. Chỉ dùng dữ liệu tổng hợp. Bộ test đầy đủ chạy với SQLite tạm. CI thử local và live sau thay đổi backend. CI không tự triển khai Worker.
+- Để triển khai lại, chạy schema.sql rồi accounts.sql trên D1 postlain-finance, tải worker.mjs dưới dạng ES module, compatibility_date 2025-09-01. Gắn D1 tên DB và rate limit REGISTRATION (10 yêu cầu mỗi 60 giây theo IP, namespace 61225). Kiểm tra bindings và chạy lại test live. Schema khởi tạo không xóa dữ liệu.
 
 ## Hợp đồng Android
 
-Mọi request ngoài health gửi Authorization Bearer với khóa 32 byte ngẫu nhiên dạng 64 ký tự hex thường. Client tạo bằng bộ sinh ngẫu nhiên bảo mật, lưu bằng Android Keystore và không đính kèm URL. Server chỉ lưu băm. Mỗi người dùng một khóa riêng. Không có đặt lại khóa qua email. Mất khóa mà không có bản sao thì không thể khôi phục danh tính trong v1.
+Hai tài khoản husband và wife thuộc cùng một hộ. Không có đăng ký hay ghép đôi công khai. Quản trị viên khởi tạo cột activation bằng SHA-256 của mã ngẫu nhiên cấp riêng từng người. Không ghi mã vào repo hoặc log. Lần đầu gửi login, code và proof đến /login. Lần sau bỏ code. Mã hết hiệu lực sau khi sử dụng. Proof là 32 byte dạng hex thường từ PBKDF2-HMAC-SHA256 với 600000 vòng và salt UTF-8 postlain-finance-v1/ cộng login. Coi proof như mật khẩu. Máy chủ dùng salt ngẫu nhiên riêng để lưu verifier. Không có khôi phục tự động.
+
+Sau khi đăng nhập, gửi Authorization Bearer kèm session, hiệu lực tối đa 90 ngày. App lưu phiên, snapshot và hàng đợi mã hóa bằng khóa AES trong Android Keystore. Đồng bộ khi mở, làm mới và sau khi ghi. Thu chi mới được lưu trước khi gửi. Các thao tác duyệt, sửa kế hoạch và đổi mật khẩu cần mạng. Khi đổi mật khẩu các phiên trước đó không còn hiệu lực.
 
 | Phương thức | Đường dẫn | Nội dung |
 | --- | --- | --- |
-| POST | /register | JSON rỗng {}, tạo hoặc lấy uid theo khóa |
-| POST | /rotate | key mới, đổi khóa khi còn khóa cũ |
-| POST | /family | {} tạo hộ, người tạo là A |
-| POST | /invite | {} lấy code mới hiệu lực 15 phút, thay mã cũ |
-| POST | /join | code, thành viên B dùng một lần |
+| POST | /login | login, proof, code khi kích hoạt |
+| POST | /password | login, proof cũ, next là proof mới |
+| POST | /logout | Thu hồi session hiện tại |
 | GET | /sync?shared=0&personal=0 | Snapshot và các thay đổi sau hai phiên bản đã nhận |
 | POST | /write | Gửi lệnh theo bảng dưới |
 
