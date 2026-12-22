@@ -117,8 +117,8 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
         if(legacy.isNotEmpty())TextButton(onClick={go(18)}){Text("Còn "+legacy.size+" việc và hóa đơn từ sổ cũ")}
         val advice=data.optJSONArray("advice").rows().firstOrNull{it.optInt("priority")>0}
         if(advice!=null){
-            SectionTitle("Cần chú ý","Trợ lý"){go(30)}
-            Row(Modifier.fillMaxWidth().clickable{go(30)}.padding(vertical=8.dp)){
+            SectionTitle("Đáng chú ý")
+            Row(Modifier.fillMaxWidth().padding(vertical=8.dp)){
                 Icon(Icons.Rounded.NotificationsNone,null,tint=MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column{Text(advice.optString("title"),fontWeight=FontWeight.Medium);if(!hide)Text(advice.optString("detail"),fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -132,8 +132,8 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
     var q by rememberSaveable{mutableStateOf("")}
     fun norm(s:String)=java.text.Normalizer.normalize(s.lowercase().replace('đ','d'),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
     Form{
-        Heading("Không gian")
-        Field("Tìm chức năng",q){q=it}
+        Heading("Cuộc sống")
+        Field("Tìm trong cuộc sống",q){q=it}
         val filtered=spaces.filter{norm(it.title+" "+it.sub).contains(norm(q))}
         filtered.forEach{sp->
             Row(Modifier.fillMaxWidth().clickable{go(sp.tab)}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){

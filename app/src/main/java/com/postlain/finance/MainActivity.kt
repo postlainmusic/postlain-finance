@@ -4,7 +4,6 @@ import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.*
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -52,7 +51,7 @@ class MainActivity:ComponentActivity(){
     }
     private fun route(i:android.content.Intent){
         val a=i.action
-        if(a=="life.advice")tab=30
+        if(a=="life.advice")tab=0
         if(a in listOf("finance.spend","finance.earn","finance.food","finance.ride")){
             seed=json("kind" to if(a=="finance.earn") "income" else "expense",
                 "category" to when(a){"finance.food"->"Ăn uống";"finance.ride"->"Đi lại";else->""})
@@ -118,7 +117,6 @@ class MainActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store=Store(this)
         Reminders.schedule(this)
         runTask { }
@@ -142,9 +140,9 @@ class MainActivity:ComponentActivity(){
                         if(updated!=null && !busy && previous===state)state=updated
                     }
                 }
-                val menu=listOf("Hôm nay","Không gian","Tạo","Trợ lý","Cá nhân")
-                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.GridView,Icons.Rounded.Add,Icons.Rounded.AutoAwesome,Icons.Rounded.Person)
-                val ids=listOf(0,4,2,30,6)
+                val menu=listOf("Hôm nay","Tiền","Tạo","Cuộc sống","Chúng ta")
+                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.AccountBalanceWallet,Icons.Rounded.Add,Icons.Rounded.AutoAwesome,Icons.Rounded.People)
+                val ids=listOf(0,19,2,4,18)
                 var creating by remember {mutableStateOf(false)}
                 val goto:(Int)->Unit={tab=it;creating=false}
                 val write:(JSONObject)->Unit={b->
@@ -158,7 +156,7 @@ class MainActivity:ComponentActivity(){
                 Scaffold(bottomBar={
                     if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
                         menu.forEachIndexed { i,title ->
-                            NavigationBarItem(selected=tab==ids[i] || i==1 && tab in 19..29,onClick={if(i==2)creating=true else goto(ids[i])},
+                            NavigationBarItem(selected=tab==ids[i] || i==3 && tab in 20..31,onClick={if(i==2)creating=true else goto(ids[i])},
                                 icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF315E43),contentColor=Color.White){
                                     Icon(icons[i],title,Modifier.padding(10.dp))
                                 } else Icon(icons[i],title)},label={Text(title,fontSize=11.sp,maxLines=1)})
@@ -167,11 +165,10 @@ class MainActivity:ComponentActivity(){
                 }) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=19.dp)){
                         Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            if((tab>=5 || tab==2) && unlocked && logged) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
+                            if((tab>=5 || tab==2) && unlocked && logged && tab!=18 && tab!=19) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
                             Text(if(logged && unlocked) "POSTLAIN   LIFE / "+role(name) else "POSTLAIN   LIFE",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=1.sp,fontSize=13.sp,maxLines=1)
                             if(logged && unlocked){
-                                IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm dịch vụ")}
-                                IconButton(enabled=!busy,onClick={runTask {store.sync()}}){Icon(Icons.Rounded.Refresh,"Đồng bộ")}
+                                IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm")}
                                 IconButton(onClick={tab=32}){Icon(Icons.Rounded.NotificationsNone,"Nhắc nhở")}
                             }
                         }
@@ -193,7 +190,7 @@ class MainActivity:ComponentActivity(){
                             data==null -> Text("Bấm làm mới để tải sổ lần đầu.")
                             tab==0 -> TodaySpace(data,state,goto,entry)
                             tab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
-                            tab==30 -> Intelligence(data,goto)
+                            tab==30 -> TodaySpace(data,state,goto,entry)
                             tab==32 -> ReminderSettings()
                             spaces.any{it.tab==tab && it.key!="finance"} -> key(tab){LifeModule(spaces.first{it.tab==tab},data,busy,write,entry,goto)}
                             tab==1 -> Ledger(data,queue,busy,write,entry)
