@@ -125,9 +125,7 @@ class MainActivity:ComponentActivity(){
             val drafts=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             var theme by remember {mutableIntStateOf(getPreferences(0).getInt("theme",0))}
             val dark=theme>=2 || theme==0 && isSystemInDarkTheme()
-            val colors=if(dark) darkColorScheme(primary=Color(0xFFB9D5AD),background=if(theme==3)Color.Black else Color(0xFF121412),surface=Color(0xFF202420),secondaryContainer=Color(0xFF303C30))
-                else lightColorScheme(primary=Color(0xFF315E43),background=Color(0xFFF6F6F2),surface=Color(0xFFFFFFFF),secondaryContainer=Color(0xFFE3EBDF))
-            MaterialTheme(colorScheme=colors){
+            AuraTheme(dark=dark,amoled=theme==3){
                 val logged=state.has("session") && !expired
                 val data=state.optJSONObject("data")
                 val name=state.optString("login")
@@ -140,9 +138,13 @@ class MainActivity:ComponentActivity(){
                         if(updated!=null && !busy && previous===state)state=updated
                     }
                 }
-                val menu=listOf("Hôm nay","Tiền","Tạo","Cuộc sống","Chúng ta")
-                val icons=listOf(Icons.Rounded.Home,Icons.Rounded.AccountBalanceWallet,Icons.Rounded.Add,Icons.Rounded.AutoAwesome,Icons.Rounded.People)
-                val ids=listOf(0,19,2,4,18)
+                val menu=listOf(
+                    AuraDestination("Hôm nay",Icons.Rounded.Home,0),
+                    AuraDestination("Tiền",Icons.Rounded.AccountBalanceWallet,19),
+                    AuraDestination("Tạo",Icons.Rounded.Add,2),
+                    AuraDestination("Cuộc sống",Icons.Rounded.GridView,4),
+                    AuraDestination("Chúng ta",Icons.Rounded.People,25)
+                )
                 var creating by remember {mutableStateOf(false)}
                 val goto:(Int)->Unit={tab=it;creating=false}
                 val write:(JSONObject)->Unit={b->
@@ -153,30 +155,24 @@ class MainActivity:ComponentActivity(){
                 val entry:(JSONObject)->Unit={seed=it;tab=2}
                 androidx.activity.compose.BackHandler(enabled=tab!=0 && logged && unlocked){tab=0}
                 if(creating && logged && unlocked)CreateMenu({creating=false},goto,entry)
-                Scaffold(bottomBar={
-                    if(logged && unlocked && data!=null && tab!=2) NavigationBar(containerColor=colors.surface,tonalElevation=0.dp){
-                        menu.forEachIndexed { i,title ->
-                            NavigationBarItem(selected=tab==ids[i] || i==3 && tab in 20..31,onClick={if(i==2)creating=true else goto(ids[i])},
-                                icon={if(i==2) Surface(shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF315E43),contentColor=Color.White){
-                                    Icon(icons[i],title,Modifier.padding(10.dp))
-                                } else Icon(icons[i],title)},label={Text(title,fontSize=11.sp,maxLines=1)})
-                        }
-                    }
-                }) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=19.dp)){
+                Scaffold(
+                    containerColor=MaterialTheme.colorScheme.background,
+                    bottomBar={if(logged && unlocked && data!=null && tab!=2) AuraBottomBar(menu,tab,{goto(it)},{creating=true})}
+                ) { padding ->
+                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp)){
                         Row(Modifier.fillMaxWidth().height(54.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             if((tab>=5 || tab==2) && unlocked && logged && tab!=18 && tab!=19) IconButton(onClick={tab=0}){Icon(Icons.Rounded.ArrowBack,"Quay lại")}
-                            Text(if(logged && unlocked) "POSTLAIN   LIFE / "+role(name) else "POSTLAIN   LIFE",Modifier.weight(1f),fontWeight=FontWeight.Black,letterSpacing=1.sp,fontSize=13.sp,maxLines=1)
+                            Column(Modifier.weight(1f)){Text("POSTLAIN",fontWeight=FontWeight.Bold,letterSpacing=1.6.sp,fontSize=11.sp,maxLines=1);if(logged&&unlocked)Text(role(name),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                             if(logged && unlocked){
                                 IconButton(onClick={tab=4}){Icon(Icons.Rounded.Search,"Tìm")}
                                 IconButton(onClick={tab=32}){Icon(Icons.Rounded.NotificationsNone,"Nhắc nhở")}
                             }
                         }
                         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                        if(message.isNotEmpty()) Text(message,color=rust,fontSize=13.sp)
+                        if(message.isNotEmpty()) Text(message,color=if(message.startsWith("Đã"))MaterialTheme.colorScheme.primary else rust,fontSize=13.sp)
                         if(Updates.needPermission && logged && unlocked && tab!=6) TextButton(onClick={tab=6}){Text("Có bản mới · Mở Cài đặt")}
                         val queue=state.optJSONArray("queue").rows()
-                        if(logged && unlocked && queue.isNotEmpty()) Text("Chờ gửi · "+queue.size+" khoản chưa tính vào số dư",color=rust)
+                        if(logged && unlocked && queue.isNotEmpty()) Text("Đã lưu trên máy · "+queue.size+" thay đổi đang chờ đồng bộ",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
                         when {
                             !ready -> Unit
                             !logged -> Login(name,busy){n,p ->
@@ -184,10 +180,13 @@ class MainActivity:ComponentActivity(){
                                 runTask {store.login(n,p)}
                             }
                             !unlocked -> {
-                                Heading("Sổ gia đình")
-                                Button(onClick={unlock()},enabled=!busy){Text("Mở khóa · "+role(name))}
+                                Spacer(Modifier.height(56.dp))
+                                AuraEyebrow("POSTLAIN LIFE")
+                                Text("Chào lại, "+role(name)+".",style=MaterialTheme.typography.displayLarge)
+                                Spacer(Modifier.height(18.dp))
+                                Button(onClick={unlock()},enabled=!busy,modifier=Modifier.fillMaxWidth().height(54.dp)){Text("Mở khóa")}
                             }
-                            data==null -> Text("Bấm làm mới để tải sổ lần đầu.")
+                            data==null -> AuraEmpty("Chưa có dữ liệu trên máy","POSTLAIN sẽ tự đồng bộ khi kết nối trở lại.")
                             tab==0 -> TodaySpace(data,state,goto,entry)
                             tab==19 -> Home(data,state,goto,entry){key->runTask{store.hint(remove=key)}}
                             tab==30 -> TodaySpace(data,state,goto,entry)
@@ -219,10 +218,13 @@ class MainActivity:ComponentActivity(){
         }
     }
 }
-@Composable fun Heading(title:String)=Text(title,fontSize=26.sp,fontWeight=FontWeight.Bold,color=pine)
+@Composable fun Heading(title:String)=Text(title,style=MaterialTheme.typography.headlineLarge,color=pine)
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit){
-    Surface(shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+        Spacer(Modifier.height(2.dp))
+        content()
+        Spacer(Modifier.height(2.dp))
     }
 }
 @Composable fun Line(title:String,value:String){
@@ -232,31 +234,32 @@ class MainActivity:ComponentActivity(){
     }
 }
 @Composable fun Field(title:String,value:String,password:Boolean=false,number:Boolean=false,onValue:(String)->Unit){
-    OutlinedTextField(value,{v->if(!number || v.all {it in '0'..'9'} && v.length<=13) onValue(v)},
+    TextField(value,{v->if(!number || v.all {it in '0'..'9'} && v.length<=13) onValue(v)},
         Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),label={Text(title)},singleLine=true,
         visualTransformation=if(password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions=KeyboardOptions(keyboardType=when{password->KeyboardType.Password;number->KeyboardType.Number;else->KeyboardType.Text}))
+        keyboardOptions=KeyboardOptions(keyboardType=when{password->KeyboardType.Password;number->KeyboardType.Number;else->KeyboardType.Text}),
+        colors=TextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f),focusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedIndicatorColor=Color.Transparent,focusedIndicatorColor=Color.Transparent))
 }
 @Composable fun Choices(labels:List<String>,index:Int,choose:(Int)->Unit){
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         labels.forEachIndexed { i,n-> Surface(onClick={choose(i)},shape=RoundedCornerShape(12.dp),
-            color=if(index==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface){
-            Text(n,Modifier.padding(horizontal=14.dp,vertical=12.dp),fontSize=14.sp,fontWeight=FontWeight.Medium,color=if(index==i)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+            color=if(index==i) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.6f)){
+            Text(n,Modifier.padding(horizontal=14.dp,vertical=12.dp),fontSize=14.sp,fontWeight=FontWeight.Medium,color=if(index==i)MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
         } }
     }
 }
 @Composable fun Form(content:@Composable ColumnScope.()->Unit){
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom=32.dp),
-        verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(top=8.dp,bottom=40.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
 }
 @Composable fun Login(existing:String,busy:Boolean,login:(String,String)->Unit){
     var who by remember {mutableIntStateOf(if(existing=="wife") 1 else 0)}
     var password by remember {mutableStateOf("")}
     Form {
         Spacer(Modifier.height(32.dp))
-        Icon(Icons.Rounded.AccountBalanceWallet,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
-        Heading("Cuộc sống của hai ta")
-        Text("Chọn hồ sơ để bắt đầu.")
+        AuraEyebrow("POSTLAIN LIFE")
+        Text("Hai người.\nMột nhịp sống.",style=MaterialTheme.typography.displayLarge)
+        Text("Tiền bạc, lịch trình và những kế hoạch chung ở đúng chỗ.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(existing.isEmpty()){
             Choices(listOf("Chồng","Vợ"),who){who=it;password=""}
         } else Text(role(existing))
@@ -265,7 +268,7 @@ class MainActivity:ComponentActivity(){
             onClick={login(if(who==0)"husband" else "wife",password)},modifier=Modifier.fillMaxWidth()){
             Text("Đăng nhập")
         }
-        Text("Đổi mật khẩu trong Cài đặt sau khi đăng nhập.",fontSize=13.sp)
+        Text("Dữ liệu riêng của mỗi người vẫn tách biệt.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable fun Settings(name:String,busy:Boolean,change:(String,String)->Unit,logout:()->Unit,theme:Int,pick:(Int)->Unit,listen:Boolean,toggle:(Boolean)->Unit,revoke:()->Unit){

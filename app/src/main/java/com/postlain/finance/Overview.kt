@@ -30,89 +30,50 @@ import androidx.compose.ui.draw.clip
 @Composable fun Caption(s:String)=Text(s.uppercase(),letterSpacing=1.3.sp,fontWeight=FontWeight.Bold,fontSize=11.sp,color=pine.copy(alpha=.65f))
 @Composable fun Home(data:JSONObject,state:JSONObject,go:(Int)->Unit,entry:(JSONObject)->Unit,dismiss:(String)->Unit){
     val r=data.latest()
-    val c=data.optJSONArray("cycles").rows().lastOrNull()
     val ctx=LocalContext.current
     val p=ctx.getSharedPreferences("display",0)
     var hide by remember{mutableStateOf(p.getBoolean("hide",false))}
-    val blue=MaterialTheme.colorScheme.primary
     fun amount(n:Long)=if(hide)"••••" else cash(n)
     val hints=state.optJSONArray("hints").rows()
+    val held=((r?.optLong("balance")?:0L)-(r?.optLong("free")?:0L)).coerceAtLeast(0)
     Form {
-        var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-        val labels=listOf("Khả dụng","Quỹ chung","Ví riêng")
-        val sums=listOf(r?.optLong("free")?:data.optLong("opening"),r?.optLong("balance")?:data.optLong("opening"),data.getJSONObject("personal").optLong("balance"))
-        Surface(color=Color(0xFF103BC4),contentColor=Color.White,shape=RoundedCornerShape(22.dp)){
-            Box(Modifier.fillMaxWidth()){
-                Canvas(Modifier.matchParentSize()){
-                    repeat(18){i->drawCircle(Color.White.copy(alpha=.11f),size.width*(.23f+i*.014f),androidx.compose.ui.geometry.Offset(size.width*1.09f,size.height*.96f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))}
-                }
-                Column(Modifier.padding(17.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        labels.forEachIndexed{i,n->Text(n,Modifier.clickable{page=i}.padding(vertical=12.dp,horizontal=5.dp),fontSize=13.sp,color=Color.White.copy(alpha=if(page==i)1f else .72f),fontWeight=if(page==i)FontWeight.Bold else FontWeight.Normal)}
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn hoặc hiện số dư")}
-                    }
-                    Text(amount(sums[page]),fontSize=if(amount(sums[page]).length>14)24.sp else 33.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color=Color.White.copy(alpha=.22f))
-                    Spacer(Modifier.height(12.dp))
-                    if(page==2)Text("Chỉ hiển thị trên hồ sơ của bạn",fontSize=13.sp)
-                    else if(r!=null){
-                        Text("Hôm nay có thể chi  ·  "+amount(r.optLong("safeToday")),fontWeight=FontWeight.SemiBold)
-                        Text("Còn "+r.optInt("remaining")+" ngày   /   Kỳ tới "+c?.optString("next"),fontSize=12.sp)
-                    }else Text("Chưa chốt kỳ lương",fontSize=13.sp)
+        AuraEyebrow("Money")
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){Text("Tổng quan",style=MaterialTheme.typography.headlineLarge);Text(if(r==null)"Chưa chốt kỳ" else "Còn "+r.optInt("remaining")+" ngày trong kỳ",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}
+            IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn số tiền")}
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical=12.dp)){
+            AuraEyebrow("Khả dụng sau dự trù")
+            Text(amount(r?.optLong("free")?:data.optLong("opening")),fontSize=42.sp,fontWeight=FontWeight.Medium,letterSpacing=(-1.5).sp)
+            if(r!=null)Text("Hôm nay có thể chi "+amount(r.optLong("safeToday")),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            listOf("Chi" to Icons.Rounded.NorthEast,"Thu" to Icons.Rounded.SouthWest,"Chuyển" to Icons.Rounded.SwapHoriz).forEachIndexed{i,(label,icon)->
+                Surface(onClick={entry(json("kind" to kinds[i]))},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.7f),modifier=Modifier.weight(1f)){
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(icon,label,Modifier.size(20.dp));Text(label,fontWeight=FontWeight.SemiBold)}
                 }
             }
         }
-        Actions(go,entry)
-        val open=familyRows(data).filterNot{it.optBoolean("done")}
-        TextButton(onClick={go(18)},modifier=Modifier.fillMaxWidth()){Text("Gia đình   ·   "+open.count{it.optString("due","9999")<=today()}+" việc đến hạn   →")}
-        if(r!=null && !hide){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Dòng tiền chung",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
-                TextButton(onClick={go(7)}){Text("Báo cáo →")}
+        if(r!=null&&!hide){
+            AuraSection("Dòng tiền","Báo cáo"){go(7)}
+            Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)){
+                listOf(r.optLong("free") to MaterialTheme.colorScheme.primary,held to MaterialTheme.colorScheme.secondary,r.optLong("spent") to MaterialTheme.colorScheme.error.copy(alpha=.7f)).forEach{(n,color)->if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))}
             }
-            val held=(r.optLong("balance")-r.optLong("free")).coerceAtLeast(0)
-            Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)){
-                listOf(r.optLong("free") to blue,held to Color(0xFF89B7FB),r.optLong("spent") to Color(0xFFF68D62)).forEach{(n,color)->
-                    if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))
-                }
-            }
-            Line("Đã dành riêng",amount(held))
-            Line("Đã chi",amount(r.optLong("spent")))
+            Line("Đã dành riêng",amount(held));Line("Đã chi",amount(r.optLong("spent")))
         }
         if(data.optString("stage")!="ACTIVE" || r?.optInt("remaining")==0){
-            OutlinedButton(onClick={go(3)},modifier=Modifier.fillMaxWidth()){
-                Text(if(data.getJSONObject("pending").length()==2)"Duyệt phân bổ" else "Nhập lương và bắt đầu kỳ")
+            Surface(onClick={go(3)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth()){
+                Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(if(data.getJSONObject("pending").length()==2)"Phân bổ đang chờ duyệt" else "Bắt đầu kỳ lương mới",fontWeight=FontWeight.SemiBold);Text("Giữ kế hoạch và tiền thực tế cùng một nhịp.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)};Icon(Icons.Rounded.ChevronRight,null)}
             }
         }
-        if(!hide){
-            r?.optJSONArray("alerts").rows().take(2).forEach{a->
-                Text(a.optString("message")+(if(a.optLong("impact")>0)"  "+a.money("impact") else ""),color=rust)
-            }
-            if(hints.isNotEmpty())Caption("Chờ đối chiếu")
-            hints.asReversed().forEach{a->Row(verticalAlignment=Alignment.CenterVertically){
-                Text(a.optString("account")+" · "+a.money("value"),Modifier.weight(1f))
-                TextButton(onClick={entry(a)}){Text("Xem")}
-                TextButton(onClick={dismiss(a.optString("key"))}){Text("Bỏ")}
-            }}
-            val records=lanes.indices.flatMap{l->data.list(l,"records").map{l to it}}
-            records.filter{(_,v)->v.optString("kind")=="bill" && !v.optBoolean("done")}.forEach{(_,v)->
-                Line(v.optString("name")+(if(v.isNull("due"))"" else " · "+v.optString("due")),v.money("value"))
-            }
-            val favs=records.filter{it.second.optString("kind")=="favorite"}
-            if(favs.isNotEmpty()){
-                Caption("Ghi lại")
-                Row(Modifier.horizontalScroll(rememberScrollState())){
-                    favs.forEach{(l,v)->TextButton(onClick={entry(json("category" to v.getString("name"),"scope" to lanes[l],"value" to v.getLong("value")))}){Text(v.optString("name")+" · "+v.money("value"))}}
-                }
-            }
-            Caption("Gần đây")
-            val rows=lanes.indices.flatMap{l->data.list(l,"rows").map{l to it}}.reversed().sortedByDescending{it.second.optString("date")}
-            if(rows.isEmpty())Text("Chạm + để ghi khoản đầu tiên.")
-            rows.take(5).forEach{(l,t)->Movement(t,l){go(1)}}
-        }
-        Text("Dữ liệu đến "+data.optString("today")+"   /   "+role(data.getString("by")),fontSize=12.sp)
+        val advice=data.optJSONArray("advice").rows().firstOrNull{it.optInt("priority")>0}
+        if(advice!=null){AuraSection("Đáng chú ý");Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){Text(advice.optString("title"),style=MaterialTheme.typography.titleLarge);if(!hide)Text(advice.optString("detail"),color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+        if(hints.isNotEmpty()){AuraSection("Chờ đối chiếu");hints.asReversed().take(3).forEach{a->Row(verticalAlignment=Alignment.CenterVertically){Text(a.optString("account")+" · "+a.money("value"),Modifier.weight(1f));TextButton(onClick={entry(a)}){Text("Xem")};TextButton(onClick={dismiss(a.optString("key"))}){Text("Bỏ")}}}}
+        AuraSection("Gần đây","Tất cả"){go(1)}
+        val rows=lanes.indices.flatMap{l->data.list(l,"rows").map{l to it}}.reversed().sortedByDescending{it.second.optString("date")}
+        if(rows.isEmpty())AuraEmpty("Chưa có giao dịch","Chạm nút Tạo để ghi khoản đầu tiên.")
+        rows.take(6).forEach{(l,t)->Movement(t,l){go(1)}}
+        Text("Dữ liệu đến "+data.optString("today")+" · "+role(data.getString("by")),fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable fun Movement(t:JSONObject,l:Int,click:()->Unit){

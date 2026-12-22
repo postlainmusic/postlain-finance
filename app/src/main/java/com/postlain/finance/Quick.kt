@@ -88,19 +88,21 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
         listOf("Ăn uống","Đi lại","Mua sắm","Tiền nhà","Sức khỏe","Khác")).distinct()
     val wallets=(listOf("Tiền mặt","MoMo","Ngân hàng")+data.list(lane,"records").filter{it.optString("kind")=="wallet"}.map{it.optString("name")}+account).distinct()
     Form {
-        Choices(listOf("Chi","Thu","Chuyển ví"),kind){kind=it;cat=listOf("Ăn uống","Thu khác","Chuyển ví")[it]}
+        AuraEyebrow(if(edit)"Chỉnh giao dịch" else "Ghi nhanh")
+        Text(if(kind==0)"Chi bao nhiêu?" else if(kind==1)"Nhận bao nhiêu?" else "Chuyển bao nhiêu?",style=MaterialTheme.typography.headlineLarge)
+        Choices(listOf("Chi","Thu","Chuyển"),kind){kind=it;cat=listOf("Ăn uống","Thu khác","Chuyển ví")[it]}
         BasicTextField(value,{raw->
             if(raw.length<=100){
                 value=raw
                 if(raw.any{it.isLetter()} && raw.contains(' '))phrase(raw)
             }
         },Modifier.fillMaxWidth().focusRequester(focus),singleLine=true,
-            textStyle=TextStyle(color=pine,fontSize=if(value.length>12)21.sp else 38.sp,fontWeight=FontWeight.Bold),
+            textStyle=TextStyle(color=pine,fontSize=if(value.length>12)30.sp else 52.sp,fontWeight=FontWeight.Medium,letterSpacing=(-1.6).sp),
             cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions=KeyboardOptions(keyboardType=if(more)KeyboardType.Text else KeyboardType.Number),
-            decorationBox={inner->Box {if(value.isEmpty())Text(if(more)"Cơm trưa 45k" else "0 ₫",color=Color.Gray,fontSize=28.sp);inner()}})
+            decorationBox={inner->Box(Modifier.padding(vertical=8.dp)){if(value.isEmpty())Text(if(more)"Cơm trưa 45k" else "0 ₫",color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),fontSize=44.sp,fontWeight=FontWeight.Medium);inner()}})
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text(if(amount==null)"Số tiền" else cash(amount),Modifier.weight(1f),fontWeight=FontWeight.Bold)
+            Text(if(amount==null)"Nhập số tiền hoặc viết tự nhiên" else cash(amount),Modifier.weight(1f),fontWeight=FontWeight.Medium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(enabled=!short && value.isNotEmpty() && value.length<=10 && value.all{it.isDigit()},onClick={value+="000"}){Text("000")}
             FilterChip(short,{short=!short},{Text("× 1.000")})
             TextButton(onClick={more=!more}){Text(if(more)"Bàn số" else "Nhập chữ")}
@@ -116,7 +118,7 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
         if(!edit && amount!=null && lanes.indices.any {i->data.list(i,"rows").any{it.optLong("value")==amount && it.optString("date")==day}})
             Text("Có khoản cùng ngày và số tiền. Kiểm tra xem đã ghi chưa.",color=rust)
         Button(enabled=!busy && amount!=null && amount<=1000000000000L && validDay(day) && cat.isNotBlank() && account.isNotBlank() &&
-            (kind!=2 || to.isNotBlank() && to.trim()!=account.trim()),modifier=Modifier.fillMaxWidth().height(54.dp),onClick={
+            (kind!=2 || to.isNotBlank() && to.trim()!=account.trim()),modifier=Modifier.fillMaxWidth().height(58.dp),onClick={
             val row=json("op" to "put","scope" to lanes[lane],"value" to amount!!,"category" to cat.trim(),"date" to day,
                 "account" to account.trim(),"note" to note.trim(),"kind" to kinds[kind])
             if(kind==2)row.put("to",to.trim())
@@ -125,7 +127,8 @@ fun JSONObject.latest()=optJSONArray("reports").rows().lastOrNull()
             feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             prefs.edit().putInt("lane",lane).putString("wallet",account.trim()).apply()
             submit(row)
-        }){Text((if(edit)"Cập nhật" else "Lưu")+"  ·  "+cash(amount?:0))}
+        }){Text((if(edit)"Cập nhật" else "Xong")+"  ·  "+cash(amount?:0),fontWeight=FontWeight.SemiBold)}
+        AuraSection("Nhập bằng cách khác")
         Row {
             TextButton(onClick={photo.launch("image/*")}){Text("Quét hóa đơn")}
             TextButton(onClick={runCatching{speech.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

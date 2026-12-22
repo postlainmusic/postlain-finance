@@ -54,15 +54,13 @@ fun lifeTarget(domain:String)=spaces.firstOrNull{it.key==domain}?.tab?:20
 fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","private",by)
 @Composable fun SectionTitle(s:String,action:String="",go:()->Unit={}){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Text(s,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+        Text(s,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
         if(action.isNotEmpty())TextButton(onClick=go){Text(action)}
     }
 }
 @Composable fun Shortcut(s:String,icon:ImageVector,modifier:Modifier=Modifier,onClick:()->Unit){
     Column(modifier.clickable(onClick=onClick).padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(14.dp)){
-            Icon(icon,null,Modifier.size(46.dp).padding(12.dp),tint=pine)
-        }
+        Icon(icon,null,Modifier.size(34.dp).padding(5.dp),tint=MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
         Text(s,fontSize=12.sp,maxLines=1)
     }
@@ -83,18 +81,18 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
         Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale("vi","VN"))),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
         Text(when(hour){in 5..10->"Chào buổi sáng";in 11..17->"Hôm nay của mình";else->"Chào buổi tối"},fontSize=33.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-1).sp)
         Text("Có "+(agenda.size+legacy.size)+" việc đến hạn",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(color=Color(0xFF172D23),contentColor=Color.White,shape=RoundedCornerShape(24.dp)){
+        Surface(color=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(28.dp)){
             Column(Modifier.fillMaxWidth().padding(20.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("Có thể chi hôm nay",Modifier.weight(1f),color=Color(0xFFCCD1DC))
+                    Text("Có thể chi hôm nay",Modifier.weight(1f),color=MaterialTheme.colorScheme.surface.copy(alpha=.68f))
                     IconButton(onClick={hide=!hide;pref.edit().putBoolean("hide",hide).apply()}){Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn số tiền")}
                 }
                 AnimatedContent(targetState=if(hide)"••••" else if(r!=null)cash(r.optLong("safeToday")) else "Chưa chốt kỳ",label="balance"){v->
                     Text(v,fontSize=if(v.length>14)28.sp else 35.sp,fontWeight=FontWeight.Medium,letterSpacing=(-1).sp)
                 }
-                Text(if(r==null)"Nhập lương để bắt đầu" else if(hide)"Quỹ chung" else "Khả dụng sau dự trù · "+cash(r.optLong("free")),fontSize=12.sp,color=Color(0xFFCCD1DC))
+                Text(if(r==null)"Nhập lương để bắt đầu" else if(hide)"Quỹ chung" else "Khả dụng sau dự trù · "+cash(r.optLong("free")),fontSize=12.sp,color=MaterialTheme.colorScheme.surface.copy(alpha=.68f))
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick={go(if(r==null)3 else 19)}){Text("Mở tài chính  →",color=Color(0xFFB9D5AD))}
+                TextButton(onClick={go(if(r==null)3 else 19)}){Text("Mở tài chính  →",color=MaterialTheme.colorScheme.surface)}
             }
         }
         Row{
@@ -132,8 +130,10 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
     var q by rememberSaveable{mutableStateOf("")}
     fun norm(s:String)=java.text.Normalizer.normalize(s.lowercase().replace('đ','d'),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
     Form{
+        AuraEyebrow("Life")
         Heading("Cuộc sống")
-        Field("Tìm trong cuộc sống",q){q=it}
+        Text("Mọi thứ ngoài tiền, được sắp theo đúng lúc cần dùng.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Field("Tìm lịch, việc, mục tiêu, tài liệu…",q){q=it}
         val filtered=spaces.filter{norm(it.title+" "+it.sub).contains(norm(q))}
         filtered.forEach{sp->
             Row(Modifier.fillMaxWidth().clickable{go(sp.tab)}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -152,6 +152,7 @@ fun myItem(v:JSONObject,by:String)=v.optString("assignee") in listOf("both","pri
 @Composable fun CreateMenu(onClose:()->Unit,go:(Int)->Unit,entry:(JSONObject)->Unit){
     ModalBottomSheet(onDismissRequest=onClose){
         Column(Modifier.padding(horizontal=20.dp).padding(bottom=28.dp)){
+            AuraEyebrow("Quick capture")
             Heading("Tạo mới")
             val actions=listOf("Khoản chi","Khoản thu","Chuyển ví","Lịch hẹn","Việc nhà","Mua sắm","Mục tiêu","Tài liệu","Ghi chú")
             val icons=listOf(Icons.Rounded.NorthEast,Icons.Rounded.SouthWest,Icons.Rounded.SwapHoriz,Icons.Rounded.CalendarToday,Icons.Rounded.CheckCircle,Icons.Rounded.ShoppingBag,Icons.Rounded.Flag,Icons.Rounded.FolderOpen,Icons.Rounded.EditNote)
