@@ -4,6 +4,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -164,10 +165,7 @@ fun SmartCaptureSheet(
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AuraEyebrow("NHẬP LIỆU TOÀN DIỆN")
-                    Text("Ghi nhanh & Ghi nhiều", style = MaterialTheme.typography.headlineMedium, color = p.ink)
-                }
+                Text("Ghi nhanh", style = MaterialTheme.typography.headlineMedium, color = p.ink, modifier = Modifier.weight(1f))
                 IconButton(onClick = {
                     runCatching {
                         speech.launch(
@@ -177,15 +175,15 @@ fun SmartCaptureSheet(
                         )
                     }.onFailure { speechError = "Máy chưa hỗ trợ giọng nói" }
                 }) {
-                    DuotoneIcon(Icons.Rounded.Mic, p.accent, size = 36.dp, iconSize = 18.dp, radius = 11.dp)
+                    Icon(Icons.Rounded.Mic, "Giọng nói", tint = p.inkMuted, modifier = Modifier.size(21.dp))
                 }
                 IconButton(onClick = { onClose(); onEntry(json("scan" to true)) }) {
-                    DuotoneIcon(Icons.Rounded.DocumentScanner, p.gold, size = 36.dp, iconSize = 18.dp, radius = 11.dp)
+                    Icon(Icons.Rounded.DocumentScanner, "Quét hóa đơn", tint = p.inkMuted, modifier = Modifier.size(21.dp))
                 }
             }
 
             GlassSegmentedBar(
-                items = listOf("Ghi 1 câu", "Ghi nhiều dòng", "Form đầy đủ"),
+                items = listOf("Một câu", "Nhiều dòng", "Chi tiết"),
                 selectedIndex = modeTab,
                 onSelect = { idx ->
                     if (idx == 2) {
@@ -202,12 +200,12 @@ fun SmartCaptureSheet(
                     value = input,
                     onValueChange = { input = it.take(120) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("VD: phở 45k momo riêng · họp thứ 6 14:00 · mua sữa", fontSize = 13.sp) },
+                    placeholder = { Text("VD: phở 45k momo riêng · họp thứ 6 14:00", fontSize = 13.5.sp) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = p.accent,
-                        unfocusedBorderColor = p.borderTopLeft,
+                        unfocusedBorderColor = p.divider,
                         focusedTextColor = p.ink,
                         unfocusedTextColor = p.ink,
                         focusedContainerColor = p.surface2,
@@ -224,7 +222,7 @@ fun SmartCaptureSheet(
                     ) {
                         GlassPill(
                             label = if (parsed.mode == "tx") "${if (parsed.kind == "income") "Thu" else if (parsed.kind == "transfer") "Chuyển" else "Chi"} · ${parsed.amount?.let(::cash) ?: ""}"
-                            else "Cuộc sống · ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: parsed.domain}",
+                            else spaces.firstOrNull { it.key == parsed.domain }?.title ?: parsed.domain,
                             selected = true,
                             onClick = {}
                         )
@@ -240,11 +238,10 @@ fun SmartCaptureSheet(
                         } else if (parsed.time.isNotEmpty()) {
                             GlassPill(label = parsed.time, selected = false, onClick = {})
                         }
-                        GlassPill(label = parsed.date.takeLast(5), selected = false, onClick = {})
                     }
 
                     MetallicButton(
-                        text = if (parsed.mode == "tx" && parsed.amount != null) "Lưu nhanh · ${cash(parsed.amount)}"
+                        text = if (parsed.mode == "tx" && parsed.amount != null) "Lưu · ${cash(parsed.amount)}"
                         else "Thêm vào ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: "Cuộc sống"}",
                         enabled = !busy,
                         onClick = {
@@ -255,17 +252,16 @@ fun SmartCaptureSheet(
                     )
                 }
             } else {
-                Text("Nhập mỗi dòng 1 khoản (VD: Ăn sáng 55k, Gửi xe 10k) để lưu hàng loạt:", fontSize = 12.sp, color = p.inkMuted)
                 OutlinedTextField(
                     value = batchText,
                     onValueChange = { batchText = it.take(600) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
-                    placeholder = { Text("Ăn sáng 55k\nGửi xe 10k\nCà phê 45k momo", fontSize = 13.sp) },
+                    placeholder = { Text("Mỗi dòng 1 khoản:\nĂn sáng 55k\nGửi xe 10k\nCà phê 45k momo", fontSize = 13.sp) },
                     maxLines = 6,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = p.accent,
-                        unfocusedBorderColor = p.borderTopLeft,
+                        unfocusedBorderColor = p.divider,
                         focusedTextColor = p.ink,
                         unfocusedTextColor = p.ink,
                         focusedContainerColor = p.surface2,
@@ -276,7 +272,7 @@ fun SmartCaptureSheet(
                     batchText.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { parseSmartCapture(it) }
                 }
                 MetallicButton(
-                    text = if (parsedLines.isEmpty()) "Nhập ít nhất 1 dòng" else "Lưu ${parsedLines.size} khoản cùng lúc",
+                    text = if (parsedLines.isEmpty()) "Nhập ít nhất 1 dòng" else "Lưu ${parsedLines.size} khoản",
                     enabled = !busy && parsedLines.isNotEmpty(),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -286,30 +282,26 @@ fun SmartCaptureSheet(
                 )
             }
 
-            // 6 Quick Contextual Actions with multi-color Duotone icons
-            val actions = listOf(
-                Triple("Khoản chi", Icons.Rounded.NorthEast, p.coral) to { onClose(); onEntry(json("kind" to "expense")) },
-                Triple("Khoản thu", Icons.Rounded.SouthWest, p.emerald) to { onClose(); onEntry(json("kind" to "income")) },
-                Triple("Chuyển ví", Icons.Rounded.SwapHoriz, p.accent) to { onClose(); onEntry(json("kind" to "transfer")) },
-                Triple("Lịch hẹn", Icons.Rounded.CalendarToday, p.cyan) to { onClose(); onNavigate(AppRoute.LifeDomain("time")) },
-                Triple("Việc nhà", Icons.Rounded.CheckCircle, p.gold) to { onClose(); onNavigate(AppRoute.LifeDomain("household")) },
-                Triple("Sức khỏe", Icons.Rounded.FavoriteBorder, p.emerald) to { onClose(); onNavigate(AppRoute.LifeDomain("health")) }
-            )
-            repeat(2) { r ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(3) { c ->
-                        val (meta, act) = actions[r * 3 + c]
-                        GlassCard(
-                            modifier = Modifier.weight(1f),
-                            radius = 18.dp,
-                            onClick = act,
-                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                DuotoneIcon(meta.second, meta.third, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
-                                Text(meta.first, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, softWrap = false)
-                            }
-                        }
+            HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                listOf(
+                    ("Chi" to Icons.Rounded.NorthEast) to { onClose(); onEntry(json("kind" to "expense")) },
+                    ("Thu" to Icons.Rounded.SouthWest) to { onClose(); onEntry(json("kind" to "income")) },
+                    ("Chuyển" to Icons.Rounded.SwapHoriz) to { onClose(); onEntry(json("kind" to "transfer")) },
+                    ("Lịch" to Icons.Rounded.CalendarToday) to { onClose(); onNavigate(AppRoute.LifeDomain("time")) },
+                    ("Việc nhà" to Icons.Rounded.CheckCircle) to { onClose(); onNavigate(AppRoute.LifeDomain("household")) },
+                    ("Sức khỏe" to Icons.Rounded.FavoriteBorder) to { onClose(); onNavigate(AppRoute.LifeDomain("health")) }
+                ).forEach { (meta, act) ->
+                    Column(
+                        Modifier.clickable(onClick = act).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(meta.second, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
+                        Text(meta.first, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = p.inkMuted, maxLines = 1, softWrap = false)
                     }
                 }
             }

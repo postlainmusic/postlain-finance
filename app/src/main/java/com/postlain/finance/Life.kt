@@ -118,168 +118,162 @@ fun TodaySpace(
         .filter { it.optInt("priority") > 0 }.take(2)
 
     Form {
+        // Editorial date + greeting
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("vi", "VN"))),
-                color = p.inkMuted,
+                color = p.inkSubtle,
                 fontSize = 12.5.sp
             )
             Text(
-                when (hour) { in 5..10 -> "Chào buổi sáng"; in 11..17 -> "Hôm nay của mình"; else -> "Chào buổi tối" },
+                when (hour) { in 5..10 -> "Chào buổi sáng"; in 11..17 -> "Hôm nay"; else -> "Chào buổi tối" },
                 style = MaterialTheme.typography.headlineLarge,
                 color = p.ink
             )
         }
 
-        // Google-Style Dark Metallic Hero Balance Card
-        MetallicHeroCard(
-            radius = 24.dp,
-            onClick = { go(if (r == null) 3 else 19) }
+        // Quiet single-surface balance focus directly on open canvas
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { go(if (r == null) 3 else 19) }
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Có thể chi hôm nay", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCFFFFFF))
-                Spacer(Modifier.weight(1f))
+                Text("Có thể chi hôm nay", fontSize = 13.sp, color = p.inkMuted, modifier = Modifier.weight(1f))
                 IconButton(
                     onClick = { hide = !hide; pref.edit().putBoolean("hide", hide).apply() },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
-                    Icon(if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Ẩn số tiền", tint = Color(0xDDFFFFFF), modifier = Modifier.size(18.dp))
+                    Icon(if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Ẩn số tiền", tint = p.inkSubtle, modifier = Modifier.size(18.dp))
                 }
             }
             if (r != null) {
                 AnimatedMoneyText(
                     value = r.optLong("safeToday"),
                     hidden = hide,
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 32.sp),
-                    color = Color.White
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, lineHeight = 42.sp),
+                    color = p.ink
                 )
-            } else {
-                Text("Chưa chốt kỳ lương", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-            }
-            Spacer(Modifier.height(10.dp))
-            if (r != null && !hide) {
-                val remaining = r.optInt("remaining").coerceAtLeast(0)
-                HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Khả dụng sau dự trù", fontSize = 10.5.sp, color = Color(0xB3FFFFFF))
-                        Text(cash(r.optLong("free")), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6EE7B7))
-                    }
-                    Column(Modifier.weight(0.8f)) {
-                        Text("Chi hôm nay", fontSize = 10.5.sp, color = Color(0xB3FFFFFF))
-                        Text(cash(todaySpent), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Tới kỳ lương", fontSize = 10.5.sp, color = Color(0xB3FFFFFF))
-                        Text("$remaining ngày", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC7D2FE))
-                    }
-                }
-            } else {
-                Text(
-                    if (r == null) "Chạm để nhập lương và chia kế hoạch tháng này ›" else "Đã bật chế độ ẩn số dư",
-                    fontSize = 12.sp,
-                    color = Color(0xCCFFFFFF)
-                )
-            }
-        }
-
-        // 4 Colorful Duotone Quick Action Buttons (MoMo Clarity + Metallic Craft)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Triple("Ghi thu chi", Icons.Rounded.ReceiptLong, Color(0xFFFB923C)) to { entry(json("kind" to "expense")) },
-                Triple("Thêm việc", Icons.Rounded.HomeWork, Color(0xFFFBBF24)) to { go(21) },
-                Triple("Ví & Quỹ", Icons.Rounded.AccountBalanceWallet, Color(0xFF38BDF8)) to { go(5) },
-                Triple("Chia lương", Icons.Rounded.PieChart, Color(0xFFA855F7)) to { go(3) }
-            ).forEach { (meta, act) ->
-                GlassCard(
-                    modifier = Modifier.weight(1f),
-                    radius = 18.dp,
-                    onClick = act,
-                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp)
-                ) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DuotoneIcon(meta.second, meta.third, size = 38.dp, iconSize = 19.dp, radius = 12.dp)
-                        Text(meta.first, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        }
-
-        // Real Bank Notifications Banner
-        if (hints.isNotEmpty()) {
-            GlassCard(radius = 20.dp, accentGlow = p.accent, onClick = { go(34) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DuotoneIcon(Icons.Rounded.AccountBalance, p.emerald)
-                    Column(Modifier.weight(1f)) {
-                        Text("Có ${hints.size} biến động ngân hàng mới", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = p.accent)
-                        Text("Chạm để kiểm tra và duyệt ghi sổ 1 chạm", fontSize = 12.sp, color = p.inkMuted)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = p.inkSubtle)
-                }
-            }
-        }
-
-        // Smart Attention
-        if (smartAlerts.isNotEmpty()) {
-            SectionTitle("Gợi ý thông minh", "Thông báo") { go(34) }
-            smartAlerts.forEach { a ->
-                val sevColor = if (a.optInt("priority") >= 3) p.coral else p.gold
-                GlassCard(radius = 20.dp, accentGlow = sevColor, onClick = { go(a.optInt("target", 19)) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DuotoneIcon(Icons.Rounded.AutoAwesome, sevColor, size = 34.dp, iconSize = 18.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(a.optString("title"), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink)
-                            if (!hide) {
-                                Text(a.optString("body").ifBlank { a.optString("detail") }, fontSize = 12.5.sp, color = p.inkMuted)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 1-Tap Live Agenda
-        SectionTitle("Việc hôm nay & Lịch hẹn", "Xem lịch") { go(20) }
-        if (agenda.isEmpty() && legacy.isEmpty()) {
-            GlassCard(radius = 20.dp) {
-                Text("Hôm nay đang thoáng", fontWeight = FontWeight.Bold, color = p.ink)
-                Text("Chưa có lịch hẹn hay việc nhà đến hạn. Chạm nút (+) bên dưới để thêm nhanh.", fontSize = 13.sp, color = p.inkMuted)
-            }
-        } else {
-            GlassCard(radius = 22.dp, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
-                agenda.take(6).forEachIndexed { i, row ->
-                    val item = row.item
-                    Row(
-                        Modifier.fillMaxWidth().clickable { go(lifeTarget(item.optString("domain"))) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = item.optBoolean("done"),
-                            onCheckedChange = { checked ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                send(JSONObject(item.toString()).put("op", "record").put("scope", row.scope).put("done", checked))
-                            }
+                if (!hide) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Khả dụng ${cash(r.optLong("free"))} · Chi ${cash(todaySpent)} · Còn ${r.optInt("remaining")} ngày",
+                            fontSize = 12.5.sp,
+                            color = p.inkMuted,
+                            modifier = Modifier.weight(1f)
                         )
-                        Column(Modifier.weight(1f)) {
-                            Text(item.optString("name"), fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1)
-                            Text(
-                                listOf(
-                                    item.optString("time").ifBlank { dueDay(item).takeLast(5) },
-                                    if (row.scope == "shared") "Gia đình" else "Riêng tôi"
-                                ).joinToString(" · "),
-                                fontSize = 12.sp,
-                                color = p.inkMuted
-                            )
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = p.inkSubtle, modifier = Modifier.size(18.dp))
+                        MiniSparkline(sparkPoints, Modifier.width(64.dp).height(26.dp), lineColor = p.accent)
                     }
-                    if (i < agenda.take(6).lastIndex) HorizontalDivider(color = p.divider)
                 }
+            } else {
+                Text("Chưa chốt kỳ lương", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                Text("Chạm để nhập lương và lập kế hoạch tháng này", fontSize = 13.sp, color = p.inkMuted)
             }
         }
 
-        if (legacy.isNotEmpty()) TextButton(onClick = { go(18) }) { Text("Còn ${legacy.size} việc và hóa đơn từ sổ cũ ›", color = p.gold, fontWeight = FontWeight.Bold) }
+        // Flat minimal quick action row — bare icons, no boxes
+        HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(
+                ("Ghi chi" to Icons.Rounded.NorthEast) to { entry(json("kind" to "expense")) },
+                ("Việc nhà" to Icons.Rounded.HomeWork) to { go(21) },
+                ("Ví & Quỹ" to Icons.Rounded.AccountBalanceWallet) to { go(5) },
+                ("Kế hoạch" to Icons.Rounded.PieChart) to { go(3) }
+            ).forEach { (meta, act) ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = act)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(meta.second, null, tint = p.ink, modifier = Modifier.size(21.dp))
+                    Text(meta.first, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = p.inkMuted, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+
+        // Subtle inline bank notification signal
+        if (hints.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { go(34) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(p.accent))
+                Text("${hints.size} biến động ngân hàng chờ duyệt", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = p.ink, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.ChevronRight, null, tint = p.inkSubtle, modifier = Modifier.size(18.dp))
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+        }
+
+        // Smart attention as calm editorial signals, not boxed cards
+        if (smartAlerts.isNotEmpty()) {
+            SectionTitle("Cần lưu ý", "Thông báo") { go(34) }
+            smartAlerts.forEachIndexed { idx, a ->
+                val sevColor = if (a.optInt("priority") >= 3) p.coral else p.gold
+                Row(
+                    Modifier.fillMaxWidth().clickable { go(a.optInt("target", 19)) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(sevColor))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(a.optString("title"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
+                        if (!hide) Text(a.optString("body").ifBlank { a.optString("detail") }, fontSize = 13.sp, color = p.inkMuted)
+                    }
+                }
+                if (idx < smartAlerts.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+            }
+        }
+
+        // Open editorial agenda timeline
+        SectionTitle("Hôm nay cần làm", "Lịch") { go(20) }
+        if (agenda.isEmpty() && legacy.isEmpty()) {
+            Text("Chưa có lịch hẹn hay việc nhà đến hạn hôm nay.", fontSize = 13.5.sp, color = p.inkMuted, modifier = Modifier.padding(vertical = 6.dp))
+        } else {
+            agenda.take(6).forEachIndexed { i, row ->
+                val item = row.item
+                Row(
+                    Modifier.fillMaxWidth().clickable { go(lifeTarget(item.optString("domain"))) }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = item.optBoolean("done"),
+                        onCheckedChange = { checked ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            send(JSONObject(item.toString()).put("op", "record").put("scope", row.scope).put("done", checked))
+                        }
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(item.optString("name"), fontWeight = FontWeight.Medium, fontSize = 14.sp, color = p.ink, maxLines = 1)
+                        Text(
+                            listOf(
+                                item.optString("time").ifBlank { dueDay(item).takeLast(5) },
+                                if (row.scope == "shared") "Gia đình" else "Riêng"
+                            ).joinToString(" · "),
+                            fontSize = 12.sp,
+                            color = p.inkSubtle
+                        )
+                    }
+                }
+                if (i < agenda.take(6).lastIndex) HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+            }
+        }
+
+        if (legacy.isNotEmpty()) {
+            Text(
+                "Còn ${legacy.size} việc và hóa đơn từ sổ cũ",
+                color = p.gold,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { go(18) }.padding(vertical = 8.dp)
+            )
+        }
     }
 }
 
@@ -303,126 +297,83 @@ fun UsSpace(data: JSONObject, go: (Int) -> Unit) {
     val choresB = fairness?.optJSONObject("choresDone")?.optInt("B", 0) ?: 0
 
     Form {
-        // Complete Personal & Couple Metallic Profile Hero
-        MetallicHeroCard(radius = 24.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(
-                    Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(p.metallicBrush)
-                        .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(me.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(me, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        GlassBadge("✓ Đã bảo vệ", color = Color(0xFF34D399))
-                    }
-                    Text("Gia đình $nameA & $nameB", fontSize = 12.5.sp, color = Color(0xCCFFFFFF))
-                    Text("Mã hóa AES-GCM · Đồng bộ thời gian thực", fontSize = 11.sp, color = Color(0x99FFFFFF))
-                }
+        // Editorial profile identity directly on canvas
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).background(p.surface2),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(me.take(1).uppercase(), color = p.ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    onClick = { go(6) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Cài đặt hệ thống", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 9.dp, horizontal = 12.dp))
-                }
-                Surface(
-                    onClick = { go(34) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Thông báo & Bank", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 9.dp, horizontal = 12.dp))
-                }
+            Column(Modifier.weight(1f)) {
+                Text(me, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                Text("Gia đình $nameA & $nameB · Đã mã hóa trên máy", fontSize = 12.5.sp, color = p.inkMuted)
             }
         }
 
-        // Security & Deep Utilities Strip
-        GlassCard(radius = 22.dp) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("An toàn & Tiện ích nâng cao", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = p.ink)
-                GlassBadge("An toàn", color = p.emerald)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    Triple("14 Bank", Icons.Rounded.AccountBalance, p.emerald) to { go(6) },
-                    Triple("Báo cáo", Icons.Rounded.BarChart, p.accent) to { go(7) },
-                    Triple("Tính vay", Icons.Rounded.Calculate, p.gold) to { go(9) },
-                    Triple("Thùng rác", Icons.Rounded.DeleteOutline, p.coral) to { go(33) }
-                ).forEach { (meta, act) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(p.surface2).clickable(onClick = act).padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        DuotoneIcon(meta.second, meta.third, size = 34.dp, iconSize = 17.dp, radius = 10.dp)
-                        Text(meta.first, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1)
-                    }
-                }
-            }
-        }
+        HorizontalDivider(thickness = 0.5.dp, color = p.divider)
 
-        // Couple Fairness & Salary Split
-        GlassCard(radius = 22.dp, onClick = { go(3) }) {
+        // Quiet couple balance strip
+        Column(Modifier.fillMaxWidth().clickable { go(3) }.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Nhịp đồng hành & Chia lương", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = p.ink)
-                Text("Chi tiết ›", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Đóng góp & Chia lương", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = p.ink)
+                Text("Chi tiết", color = p.accent, fontSize = 12.5.sp)
             }
-            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text("$nameA · ${shareABps / 100}%", Modifier.weight(1f), fontSize = 12.5.sp, color = p.accent, fontWeight = FontWeight.Bold)
-                Text("$nameB · ${(10000 - shareABps) / 100}%", fontSize = 12.5.sp, color = p.coral, fontWeight = FontWeight.Bold)
+                Text("$nameA ${shareABps / 100}%", Modifier.weight(1f), fontSize = 13.sp, color = p.ink, fontWeight = FontWeight.Medium)
+                Text("$nameB ${(10000 - shareABps) / 100}%", fontSize = 13.sp, color = p.inkMuted, fontWeight = FontWeight.Medium)
             }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)) {
+            Row(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
                 val wA = shareABps.coerceIn(500, 9500).toFloat()
                 Box(Modifier.weight(wA).fillMaxHeight().background(p.accent))
-                Box(Modifier.weight(10000f - wA).fillMaxHeight().background(p.coral))
+                Box(Modifier.weight(10000f - wA).fillMaxHeight().background(p.surface3))
             }
-            Spacer(Modifier.height(8.dp))
-            Text("Việc nhà hoàn thành: $nameA $choresA · $nameB $choresB", fontSize = 12.5.sp, color = p.inkMuted)
+            Text("Việc nhà hoàn thành: $nameA $choresA · $nameB $choresB", fontSize = 12.sp, color = p.inkSubtle)
         }
 
-        // Milestones & Shared Goals
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlassCard(Modifier.weight(1f), radius = 20.dp, onClick = { go(25) }) {
-                DuotoneIcon(Icons.Rounded.Favorite, p.coral, size = 36.dp, iconSize = 18.dp)
-                Spacer(Modifier.height(8.dp))
-                Text("${relationship.size} kỷ niệm", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = p.ink)
-                Text("Khoảnh khắc & hẹn hò", fontSize = 11.5.sp, color = p.inkMuted)
+        HorizontalDivider(thickness = 0.5.dp, color = p.divider)
+
+        // Clean grouped rows (iOS Settings clarity)
+        val menuRows = listOf(
+            Triple("Kỷ niệm & hẹn hò", "${relationship.size} mục", Icons.Rounded.Favorite) to { go(25) },
+            Triple("Mục tiêu chung", "${goals.count { !it.item.optBoolean("done") }} đang mở", Icons.Rounded.Flag) to { go(26) },
+            Triple("Thông báo & ngân hàng", "14 ngân hàng VN", Icons.Rounded.NotificationsNone) to { go(34) },
+            Triple("Báo cáo tài chính", "Xuất Excel, PDF", Icons.Rounded.BarChart) to { go(7) },
+            Triple("Máy tính vay / trả góp", "Tính nhanh lãi suất", Icons.Rounded.Calculate) to { go(9) },
+            Triple("Thùng rác khôi phục", "Khôi phục dữ liệu đã xóa", Icons.Rounded.DeleteOutline) to { go(33) },
+            Triple("Cài đặt ứng dụng", "Giao diện, mật khẩu, cập nhật", Icons.Rounded.Settings) to { go(6) }
+        )
+        menuRows.forEachIndexed { idx, (meta, act) ->
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = act).padding(vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(meta.third, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(meta.first, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = p.ink)
+                    Text(meta.second, fontSize = 12.sp, color = p.inkSubtle)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = p.inkSubtle, modifier = Modifier.size(18.dp))
             }
-            GlassCard(Modifier.weight(1f), radius = 20.dp, onClick = { go(26) }) {
-                DuotoneIcon(Icons.Rounded.Flag, p.emerald, size = 36.dp, iconSize = 18.dp)
-                Spacer(Modifier.height(8.dp))
-                Text("${goals.count { !it.item.optBoolean("done") }} mục tiêu", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = p.ink)
-                Text("Đang cùng thực hiện", fontSize = 11.5.sp, color = p.inkMuted)
-            }
+            if (idx < menuRows.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = p.divider)
         }
 
         if (upcoming.isNotEmpty()) {
-            AuraSection("Lịch chung sắp tới")
-            GlassCard(radius = 22.dp, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
-                upcoming.forEachIndexed { idx, row ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { go(lifeTarget(row.item.optString("domain"))) }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(dueDay(row.item).takeLast(5), Modifier.width(52.dp), fontSize = 12.sp, color = p.accent, fontWeight = FontWeight.Bold)
-                        Column(Modifier.weight(1f)) {
-                            Text(row.item.optString("name"), fontWeight = FontWeight.SemiBold, color = p.ink)
-                            Text(spaces.firstOrNull { it.key == row.item.optString("domain") }?.title ?: "Chung", fontSize = 12.sp, color = p.inkMuted)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = p.inkSubtle)
-                    }
-                    if (idx < upcoming.lastIndex) HorizontalDivider(color = p.divider)
+            AuraSection("Sắp tới")
+            upcoming.forEachIndexed { idx, row ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { go(lifeTarget(row.item.optString("domain"))) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(dueDay(row.item).takeLast(5), Modifier.width(50.dp), fontSize = 12.5.sp, color = p.accent, fontWeight = FontWeight.Medium)
+                    Text(row.item.optString("name"), Modifier.weight(1f), fontSize = 14.sp, color = p.ink)
                 }
+                if (idx < upcoming.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = p.divider)
             }
         }
     }
@@ -436,44 +387,31 @@ fun SpaceIndex(data: JSONObject? = null, go: (Int) -> Unit) {
     val lifeCounts = remember(data?.toString()) {
         data?.let { d -> lifeRows(d).filter { !it.item.optBoolean("done") }.groupingBy { it.item.optString("domain") }.eachCount() } ?: emptyMap()
     }
-    fun spaceTint(key: String): Color = when (key) {
-        "time" -> Color(0xFF60A5FA)
-        "household" -> Color(0xFFFBBF24)
-        "health" -> Color(0xFF34D399)
-        "career" -> Color(0xFFA78BFA)
-        "shopping" -> Color(0xFFFB923C)
-        "relationship" -> Color(0xFFFB7185)
-        "goals" -> Color(0xFF38BDF8)
-        "vault" -> Color(0xFF818CF8)
-        "lifestyle" -> Color(0xFFF472B6)
-        "automation" -> Color(0xFF2DD4BF)
-        else -> Color(0xFFC084FC)
-    }
 
     Form {
-        AuraEyebrow("CUỘC SỐNG GIA ĐÌNH")
         Heading("Cuộc sống")
-        Text("Lịch trình, việc nhà, sức khỏe, mua sắm và giấy tờ quan trọng.", color = p.inkMuted, fontSize = 13.sp)
         Field("Tìm phân hệ hoặc tiện ích…", q) { q = it }
 
         val filtered = spaces.filter { norm(it.title + " " + it.sub).contains(norm(q)) }
-        filtered.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { sp ->
-                    val count = lifeCounts[sp.key] ?: 0
-                    val tint = spaceTint(sp.key)
-                    GlassCard(Modifier.weight(1f), radius = 22.dp, onClick = { go(sp.tab) }, contentPadding = PaddingValues(15.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DuotoneIcon(sp.icon, tint, size = 38.dp, iconSize = 20.dp, radius = 12.dp)
-                            Spacer(Modifier.weight(1f))
-                            if (count > 0) GlassBadge("$count", tint)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(sp.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1)
-                        Text(sp.sub, fontSize = 11.5.sp, color = p.inkMuted, maxLines = 1)
+        Column {
+            filtered.forEachIndexed { idx, sp ->
+                val count = lifeCounts[sp.key] ?: 0
+                Row(
+                    Modifier.fillMaxWidth().clickable { go(sp.tab) }.padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(sp.icon, null, tint = p.inkMuted, modifier = Modifier.size(21.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(sp.title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = p.ink)
+                        Text(sp.sub, fontSize = 12.sp, color = p.inkSubtle)
                     }
+                    if (count > 0) {
+                        Text("$count", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.accent)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = p.inkSubtle, modifier = Modifier.size(18.dp))
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (idx < filtered.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = p.divider)
             }
         }
 

@@ -1,8 +1,6 @@
 package com.postlain.finance.ui.theme
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,11 +45,15 @@ import java.util.Locale
 private val vnFormat: NumberFormat by lazy { NumberFormat.getIntegerInstance(Locale("vi", "VN")) }
 fun formatMoneyTnum(value: Long): String = vnFormat.format(value) + " ₫"
 
+/**
+ * Restrained tonal surface container. Use sparingly for grouped rows or primary controls,
+ * not around every single section.
+ */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
     elevated: Boolean = false,
-    radius: Dp = 22.dp,
+    radius: Dp = 16.dp,
     accentGlow: Color? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -60,31 +61,16 @@ fun GlassCard(
 ) {
     val p = LocalGlassPalette.current
     val shape = RoundedCornerShape(radius)
-    val baseFill = if (elevated) p.surface2 else p.surface1
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(accentGlow?.copy(alpha = 0.45f) ?: p.borderTopLeft, p.borderBottomRight),
-        start = Offset.Zero,
-        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-    )
-    val bgModifier = if (accentGlow != null) {
-        Modifier.background(
-            Brush.linearGradient(
-                listOf(accentGlow.copy(alpha = if (p.isDark) 0.16f else 0.10f), baseFill)
-            ),
-            shape
-        )
-    } else {
-        Modifier.background(baseFill, shape)
-    }
-
+    val fill = if (elevated) p.surface2 else p.surface1
+    val borderColor = accentGlow?.copy(alpha = 0.35f) ?: p.divider
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     CompositionLocalProvider(LocalContentColor provides p.ink) {
         Column(
             modifier = modifier
                 .clip(shape)
-                .then(bgModifier)
-                .border(BorderStroke(0.85.dp, borderBrush), shape)
+                .background(fill, shape)
+                .border(BorderStroke(0.5.dp, borderColor), shape)
                 .then(clickMod)
                 .padding(contentPadding),
             content = content
@@ -92,26 +78,22 @@ fun GlassCard(
     }
 }
 
+/**
+ * Quiet flat editorial hero container — typography and numbers lead, no metallic gradient.
+ */
 @Composable
 fun MetallicHeroCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
-    radius: Dp = 24.dp,
+    radius: Dp = 20.dp,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalGlassPalette.current
-    val shape = RoundedCornerShape(radius)
-    val borderBrush = Brush.linearGradient(
-        listOf(Color(0x6693B2FF), Color(0x38C084FC), Color(0x2238BDF8))
-    )
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    CompositionLocalProvider(LocalContentColor provides Color(0xFFF4F7FF)) {
+    CompositionLocalProvider(LocalContentColor provides p.ink) {
         Column(
             modifier = modifier
-                .clip(shape)
-                .background(p.heroCardBrush, shape)
-                .border(BorderStroke(1.dp, borderBrush), shape)
                 .then(clickMod)
                 .padding(contentPadding),
             content = content
@@ -119,6 +101,9 @@ fun MetallicHeroCard(
     }
 }
 
+/**
+ * Clean solid primary action button (no gradient, no glow).
+ */
 @Composable
 fun MetallicButton(
     text: String,
@@ -127,43 +112,39 @@ fun MetallicButton(
     enabled: Boolean = true
 ) {
     val p = LocalGlassPalette.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                brush = if (enabled) p.metallicBrush else Brush.linearGradient(listOf(p.surface3, p.surface3)),
-                shape = shape
-            )
+            .background(if (enabled) p.accent else p.surface3, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = if (enabled) Color.White else p.inkSubtle,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            color = if (enabled) p.onAccent else p.inkSubtle,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }
 }
 
+/**
+ * Clean bare icon without pastel background box or border.
+ */
 @Composable
 fun DuotoneIcon(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 38.dp,
+    size: Dp = 24.dp,
     iconSize: Dp = 20.dp,
-    radius: Dp = 12.dp
+    radius: Dp = 0.dp
 ) {
     Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(radius))
-            .background(tint.copy(alpha = 0.17f))
-            .border(0.6.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(radius)),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
@@ -171,75 +152,28 @@ fun DuotoneIcon(
 }
 
 /**
- * Branded metallic-pastel micro-loading screen for smooth tab transitions.
+ * Minimal, quiet loading state (no decorative waves, logos, or animated bars).
  */
 @Composable
 fun MetallicTabLoader(title: String, modifier: Modifier = Modifier) {
     val p = LocalGlassPalette.current
-    val progress = remember { Animatable(0.15f) }
-    LaunchedEffect(title) {
-        progress.snapTo(0.15f)
-        progress.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
-    }
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(p.canvas),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle metallic wave at bottom
-        Canvas(Modifier.fillMaxWidth().height(150.dp).align(Alignment.BottomCenter)) {
-            val w = size.width
-            val h = size.height
-            val wave1 = Path().apply {
-                moveTo(0f, h * 0.35f)
-                cubicTo(w * 0.3f, h * 0.08f, w * 0.7f, h * 0.65f, w, h * 0.28f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(wave1, color = p.accent.copy(alpha = 0.13f))
-            val wave2 = Path().apply {
-                moveTo(0f, h * 0.56f)
-                cubicTo(w * 0.35f, h * 0.28f, w * 0.65f, h * 0.80f, w, h * 0.45f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(wave2, color = p.accent2.copy(alpha = 0.12f))
-        }
-
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.offset(y = (-24).dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(62.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(p.metallicBrush)
-                    .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("PL", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-            }
-            Text(title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Box(
-                modifier = Modifier
-                    .width(140.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(p.surface3)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress.value)
-                        .clip(CircleShape)
-                        .background(p.metallicBrush)
-                )
-            }
+            CircularProgressIndicator(
+                color = p.accent,
+                trackColor = p.divider,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(26.dp)
+            )
+            Text(title, color = p.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -252,38 +186,36 @@ fun GlassSegmentedBar(
     modifier: Modifier = Modifier
 ) {
     val p = LocalGlassPalette.current
-    val outerShape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(outerShape)
-            .background(p.surface1)
-            .border(0.8.dp, p.borderTopLeft.copy(alpha = 0.6f), outerShape)
-            .horizontalScroll(rememberScrollState())
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEachIndexed { i, label ->
             val selected = i == selectedIndex
-            val fg by animateColorAsState(if (selected) Color.White else p.inkMuted, tween(160), label = "segFg")
-            Box(
+            val fg by animateColorAsState(if (selected) p.ink else p.inkMuted, tween(140), label = "segFg")
+            Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .then(
-                        if (selected) Modifier.background(p.metallicBrush)
-                        else Modifier.background(Color.Transparent)
-                    )
                     .clickable { onSelect(i) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     label,
                     color = fg,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
+                )
+                Box(
+                    Modifier
+                        .width(if (selected) 24.dp else 0.dp)
+                        .height(2.dp)
+                        .background(p.accent, CircleShape)
                 )
             }
         }
@@ -299,23 +231,23 @@ fun GlassPill(
     accent: Color = LocalGlassPalette.current.accent
 ) {
     val p = LocalGlassPalette.current
-    val bg by animateColorAsState(if (selected) accent.copy(alpha = if (p.isDark) 0.22f else 0.14f) else p.surface1, tween(150), label = "pillBg")
-    val fg by animateColorAsState(if (selected) accent else p.inkMuted, tween(150), label = "pillFg")
-    val borderColor by animateColorAsState(if (selected) accent.copy(alpha = 0.6f) else p.borderTopLeft.copy(alpha = 0.5f), tween(150), label = "pillBd")
+    val bg by animateColorAsState(if (selected) accent.copy(alpha = 0.14f) else p.surface1, tween(140), label = "pillBg")
+    val fg by animateColorAsState(if (selected) accent else p.inkMuted, tween(140), label = "pillFg")
+    val borderColor by animateColorAsState(if (selected) accent.copy(alpha = 0.45f) else p.divider, tween(140), label = "pillBd")
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(bg)
-            .border(0.8.dp, borderColor, CircleShape)
+            .border(0.6.dp, borderColor, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             color = fg,
             fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false
         )
@@ -327,15 +259,14 @@ fun GlassBadge(text: String, color: Color = LocalGlassPalette.current.accent, mo
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = color.copy(alpha = 0.16f),
-        border = BorderStroke(0.6.dp, color.copy(alpha = 0.4f))
+        color = color.copy(alpha = 0.12f)
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             color = color,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false
         )
@@ -358,7 +289,7 @@ fun AnimatedMoneyText(
     val useDirect = value != safeTarget.toLong()
     val animated by animateIntAsState(
         targetValue = safeTarget,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
         label = "moneyRoll"
     )
     Text(
@@ -375,7 +306,7 @@ fun MiniSparkline(
     points: List<Long>,
     modifier: Modifier = Modifier,
     lineColor: Color = LocalGlassPalette.current.accent,
-    strokeWidth: Dp = 2.dp
+    strokeWidth: Dp = 1.75.dp
 ) {
     if (points.size < 2) {
         Spacer(modifier)
@@ -405,7 +336,7 @@ fun MiniSparkline(
         fill.close()
         drawPath(
             path = fill,
-            brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), Color.Transparent))
+            brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.14f), Color.Transparent))
         )
         drawPath(
             path = path,
@@ -413,6 +344,6 @@ fun MiniSparkline(
             style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
         val lastY = size.height - (((points.last() - minVal) / range) * size.height * 0.82f + size.height * 0.09f)
-        drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = Offset(size.width, lastY))
+        drawCircle(color = lineColor, radius = 3.dp.toPx(), center = Offset(size.width, lastY))
     }
 }

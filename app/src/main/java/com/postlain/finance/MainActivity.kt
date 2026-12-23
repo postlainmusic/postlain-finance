@@ -222,13 +222,12 @@ class MainActivity : ComponentActivity() {
         route(intent)
         setContent {
             val drafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-            var theme by remember { mutableIntStateOf(getPreferences(0).getInt("theme", 2)) } // Default Dark Metallic Blue-Purple-Black
+            var theme by remember { mutableIntStateOf(getPreferences(0).getInt("theme", 2)) } // Default Dark Obsidian
             val dark = theme >= 2 || (theme == 0 && isSystemInDarkTheme())
             val ui by controller.ui.collectAsState()
-            var tabLoadingTitle by remember { mutableStateOf<String?>(null) }
 
             LaunchedEffect(Unit) {
-                delay(520)
+                delay(320)
                 splashDone = true
                 if (!secured) controller.update { it.copy(unlocked = true) }
             }
@@ -241,29 +240,8 @@ class MainActivity : ComponentActivity() {
                 val route = ui.route
                 val displayName = if (name == "wife") AppPrefs.partnerB(this@MainActivity) else AppPrefs.partnerA(this@MainActivity)
 
-                // Smooth branded metallic micro-loading transition between primary tabs
                 val switchRoute: (AppRoute) -> Unit = { target ->
-                    if (target != route) {
-                        val title = when (target) {
-                            is AppRoute.Today -> "Không gian Hôm nay"
-                            is AppRoute.Money -> "Trung tâm Tài chính"
-                            is AppRoute.LifeHub -> "Cuộc sống gia đình"
-                            is AppRoute.Us -> "Hồ sơ Cá nhân & Chúng ta"
-                            is AppRoute.Notifications -> "Thông báo & Ngân hàng"
-                            is AppRoute.Settings -> "Cài đặt hệ thống"
-                            else -> null
-                        }
-                        controller.navigate(target)
-                        if (title != null) {
-                            tabLoadingTitle = title
-                        }
-                    }
-                }
-                LaunchedEffect(tabLoadingTitle) {
-                    if (tabLoadingTitle != null) {
-                        delay(190)
-                        tabLoadingTitle = null
-                    }
+                    if (target != route) controller.navigate(target)
                 }
 
                 // Auto smart polling while unlocked on live screens
@@ -493,7 +471,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Floating Personalized Google-Metallic Bottom Dock
+                    // Floating flat bottom bar
                     if (data != null && route !is AppRoute.QuickEntry && route !is AppRoute.Settings && route !is AppRoute.Notifications) {
                         Box(Modifier.align(Alignment.BottomCenter)) {
                             AuraBottomBar(
@@ -503,15 +481,6 @@ class MainActivity : ComponentActivity() {
                                 onCreate = { controller.openCapture(true) }
                             )
                         }
-                    }
-
-                    // Branded Metallic Loading Overlay during tab transitions
-                    AnimatedVisibility(
-                        visible = tabLoadingTitle != null,
-                        enter = fadeIn(tween(80)),
-                        exit = fadeOut(tween(150))
-                    ) {
-                        MetallicTabLoader(title = tabLoadingTitle ?: "POSTLAIN Life")
                     }
 
                     // Deep Multi-Mode Capture Sheet
@@ -619,10 +588,10 @@ class MainActivity : ComponentActivity() {
         Heading("Cài đặt · ${if (name == "wife") nameB else nameA}")
 
         // 1. Theme selector
-        GlassCard(radius = 22.dp) {
-            AuraEyebrow("Giao diện Kim loại")
+        GlassCard(radius = 16.dp) {
+            Text("Giao diện", fontWeight = FontWeight.SemiBold, color = p.ink, fontSize = 14.sp)
             Spacer(Modifier.height(10.dp))
-            Choices(listOf("Hệ thống", "Sáng Bạc", "Xanh Tím Tối", "AMOLED Đen"), theme, pick)
+            Choices(listOf("Hệ thống", "Sáng", "Tối", "Đen OLED"), theme, pick)
         }
 
         // 2. Partner nicknames

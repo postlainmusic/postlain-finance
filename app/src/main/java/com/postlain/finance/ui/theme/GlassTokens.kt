@@ -7,6 +7,10 @@ import androidx.compose.ui.graphics.Color
 
 enum class GlassTier { HIGH, MEDIUM, LOW }
 
+/**
+ * Restrained architectural palette inspired by Apple Wallet & Mercury.
+ * Depth comes from whitespace, typography, and hairline dividers — not purple gradients or stacked glass cards.
+ */
 @Immutable
 data class GlassPalette(
     val isDark: Boolean,
@@ -41,95 +45,89 @@ data class GlassPalette(
     val heroEnd: Color
 ) {
     val metallicBrush: Brush
-        get() = Brush.linearGradient(listOf(Color(0xFF4F8CFF), Color(0xFF6E59F7), Color(0xFFA855F7)))
+        get() = Brush.linearGradient(listOf(accent, accent))
 
     val heroCardBrush: Brush
-        get() = Brush.linearGradient(listOf(heroStart, heroMid, heroEnd))
+        get() = Brush.linearGradient(listOf(surface1, surface1))
 }
 
-/**
- * Default Flagship Theme: Google-style Dark Metallic Blue-Purple-Black (#090B12).
- */
 val ObsidianGlass = GlassPalette(
     isDark = true,
     isAmoled = false,
-    canvas = Color(0xFF090B12),
-    glowPrimary = Color(0xFF152046),
-    glowSecondary = Color(0xFF221640),
-    surface1 = Color(0xFF121624),
-    surface2 = Color(0xFF191F33),
-    surface3 = Color(0xFF232B45),
-    borderTopLeft = Color(0x3D8AA4FF),
-    borderBottomRight = Color(0x14A855F7),
-    ink = Color(0xFFF2F5FF),
-    inkMuted = Color(0xFF9EA8C7),
-    inkSubtle = Color(0xFF667294),
-    accent = Color(0xFF6E8BFF),
-    accent2 = Color(0xFFA78BFA),
-    accentSoft = Color(0x296E8BFF),
-    emerald = Color(0xFF34D399),
-    emeraldSoft = Color(0x2634D399),
-    gold = Color(0xFFFBBF24),
-    goldSoft = Color(0x26FBBF24),
-    titanium = Color(0xFFC5CEE8),
-    coral = Color(0xFFFB7185),
-    coralSoft = Color(0x26FB7185),
-    cyan = Color(0xFF38BDF8),
-    cyanSoft = Color(0x2638BDF8),
-    divider = Color(0x248AA4FF),
+    canvas = Color(0xFF0A0B0D),
+    glowPrimary = Color(0xFF101318),
+    glowSecondary = Color(0xFF0D0F13),
+    surface1 = Color(0xFF14161B),
+    surface2 = Color(0xFF1B1E25),
+    surface3 = Color(0xFF232730),
+    borderTopLeft = Color(0x1EFFFFFF),
+    borderBottomRight = Color(0x10FFFFFF),
+    ink = Color(0xFFF5F6F8),
+    inkMuted = Color(0xFF949BA8),
+    inkSubtle = Color(0xFF606774),
+    accent = Color(0xFF4F8CFF),
+    accent2 = Color(0xFF94A3B8),
+    accentSoft = Color(0x1F4F8CFF),
+    emerald = Color(0xFF32D583),
+    emeraldSoft = Color(0x1A32D583),
+    gold = Color(0xFFF0B429),
+    goldSoft = Color(0x1AF0B429),
+    titanium = Color(0xFFD0D5DD),
+    coral = Color(0xFFF97066),
+    coralSoft = Color(0x1AF97066),
+    cyan = Color(0xFF36BFFA),
+    cyanSoft = Color(0x1A36BFFA),
+    divider = Color(0x14FFFFFF),
     onAccent = Color(0xFFFFFFFF),
-    heroStart = Color(0xFF1B2A52),
-    heroMid = Color(0xFF2B1F56),
-    heroEnd = Color(0xFF131B33)
+    heroStart = Color(0xFF14161B),
+    heroMid = Color(0xFF14161B),
+    heroEnd = Color(0xFF14161B)
 )
 
-/**
- * AMOLED Pure Black Metallic (#000000).
- */
 val AmoledGlass = ObsidianGlass.copy(
     isAmoled = true,
     canvas = Color(0xFF000000),
-    glowPrimary = Color(0xFF101936),
-    glowSecondary = Color(0xFF1B1133),
-    surface1 = Color(0xFF0C0F1A),
-    surface2 = Color(0xFF14192B),
-    surface3 = Color(0xFF1E2640)
+    glowPrimary = Color(0xFF000000),
+    glowSecondary = Color(0xFF000000),
+    surface1 = Color(0xFF0D0E12),
+    surface2 = Color(0xFF15171D),
+    surface3 = Color(0xFF1E2129),
+    heroStart = Color(0xFF0D0E12),
+    heroMid = Color(0xFF0D0E12),
+    heroEnd = Color(0xFF0D0E12)
 )
 
-/**
- * Light Metallic Silver-Sapphire (#F2F4FA).
- */
 val PorcelainGlass = GlassPalette(
     isDark = false,
     isAmoled = false,
-    canvas = Color(0xFFF2F4FA),
-    glowPrimary = Color(0xFFE0E7FF),
-    glowSecondary = Color(0xFFF3E8FF),
+    canvas = Color(0xFFF7F7F9),
+    glowPrimary = Color(0xFFF2F3F7),
+    glowSecondary = Color(0xFFF7F7F9),
     surface1 = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFF4F6FC),
-    surface3 = Color(0xFFE6EAF6),
-    borderTopLeft = Color(0x384F6CF5),
-    borderBottomRight = Color(0x1E8B5CF6),
-    ink = Color(0xFF121829),
-    inkMuted = Color(0xFF55607A),
-    inkSubtle = Color(0xFF8792AC),
-    accent = Color(0xFF4F6CF5),
-    accent2 = Color(0xFF8B5CF6),
-    accentSoft = Color(0xFFECEFFF),
-    emerald = Color(0xFF059669),
-    emeraldSoft = Color(0xFFE6F8F1),
-    gold = Color(0xFFD97706),
-    goldSoft = Color(0xFFFEF4E4),
-    titanium = Color(0xFF4A5572),
-    coral = Color(0xFFE11D48),
-    coralSoft = Color(0xFFFDECEF),
+    surface2 = Color(0xFFF0F1F5),
+    surface3 = Color(0xFFE5E7EE),
+    borderTopLeft = Color(0x14111214),
+    borderBottomRight = Color(0x14111214),
+    ink = Color(0xFF111214),
+    inkMuted = Color(0xFF5F6570),
+    inkSubtle = Color(0xFF8C929E),
+    accent = Color(0xFF2563EB),
+    accent2 = Color(0xFF475569),
+    accentSoft = Color(0x142563EB),
+    emerald = Color(0xFF12965A),
+    emeraldSoft = Color(0x1412965A),
+    gold = Color(0xFFB7791F),
+    goldSoft = Color(0x14B7791F),
+    titanium = Color(0xFF475467),
+    coral = Color(0xFFD92D20),
+    coralSoft = Color(0x14D92D20),
     cyan = Color(0xFF0284C7),
-    cyanSoft = Color(0xFFE8F5FE),
-    divider = Color(0x1F4F6CF5),
+    cyanSoft = Color(0x140284C7),
+    divider = Color(0x12111214),
     onAccent = Color(0xFFFFFFFF),
-    heroStart = Color(0xFF2845A8),
-    heroMid = Color(0xFF5B35B5),
-    heroEnd = Color(0xFF1F2D6B)
+    heroStart = Color(0xFFFFFFFF),
+    heroMid = Color(0xFFFFFFFF),
+    heroEnd = Color(0xFFFFFFFF)
 )
 
 val LocalGlassPalette = staticCompositionLocalOf { ObsidianGlass }

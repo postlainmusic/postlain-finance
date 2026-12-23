@@ -97,21 +97,20 @@ fun VaultLockScreen(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(
                     Modifier
-                        .size(64.dp)
+                        .size(56.dp)
                         .graphicsLayer {
-                            translationX = tx * 6f
-                            translationY = ty * 5f
+                            translationX = tx * 4f
+                            translationY = ty * 3f
                         }
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(p.metallicBrush)
-                        .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
+                        .clip(CircleShape)
+                        .background(p.surface2),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Rounded.Face,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        tint = p.ink,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
