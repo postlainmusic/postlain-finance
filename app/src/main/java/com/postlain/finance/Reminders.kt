@@ -39,6 +39,40 @@ object Reminders {
         else wm.cancelUniqueWork("life-reminders")
     }
     fun quiet(hour:Int,start:Int,end:Int)=if(start==end)false else if(start<end)hour in start until end else hour>=start||hour<end
+    fun ensureChannel(ctx: Context) {
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(channel, "Nhắc nhở thông minh", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Nhắc hóa đơn, việc nhà, lịch hẹn và biến động quan trọng"
+                enableVibration(true)
+            }
+        )
+    }
+    fun testNow(ctx: Context): String {
+        if (!allowed(ctx)) return "Chưa cấp quyền thông báo cho ứng dụng. Hãy bật quyền trước."
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return "Thông báo của POSTLAIN Life đang bị tắt trong Cài đặt máy."
+        ensureChannel(ctx)
+        val ch = manager.getNotificationChannel(channel)
+        if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) {
+            return "Kênh 'Nhắc nhở thông minh' đang bị tắt tiếng trong Cài đặt máy."
+        }
+        val intent = PendingIntent.getActivity(
+            ctx,
+            124,
+            Intent(ctx, MainActivity::class.java).setAction("life.advice").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = Notification.Builder(ctx, channel)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("POSTLAIN Life")
+            .setContentText("Thông báo đang hoạt động tốt trên máy của bạn.")
+            .setContentIntent(intent)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(999, notif)
+        return "Đã gửi thông báo thử. Kiểm tra thanh thông báo trên máy."
+    }
     fun deliver(ctx:Context,state:org.json.JSONObject){
         val p=prefs(ctx)
         if(!state.has("session")||!p.getBoolean("enabled",false)||!allowed(ctx))return
@@ -70,7 +104,7 @@ object Reminders {
         if(sent.size>=4)return
         val manager=ctx.getSystemService(NotificationManager::class.java)
         if(!manager.areNotificationsEnabled())return
-        manager.createNotificationChannel(NotificationChannel(channel,"Nhắc nhở thông minh",NotificationManager.IMPORTANCE_DEFAULT))
+        ensureChannel(ctx)
         val intent=PendingIntent.getActivity(ctx,123,Intent(ctx,MainActivity::class.java).setAction("life.advice").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val publicVer=Notification.Builder(ctx,channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -215,9 +249,8 @@ class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         TextButton(
             onClick = {
                 ctx.startActivity(
-                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = android.net.Uri.parse("package:${ctx.packageName}")
-                    }
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.parse("package:${ctx.packageName}"))
                 )
             },
             modifier = Modifier.fillMaxWidth()
