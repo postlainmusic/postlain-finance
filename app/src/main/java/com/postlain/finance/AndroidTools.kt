@@ -56,21 +56,43 @@ val banks=mapOf(
 )
 
 private val otpGuardRegex=Regex("(?i)otp|xác thực|mã bảo mật|verification|pin|password|mật khẩu|smartotp|mã đăng nhập")
-private val bankAmountRegex=Regex("""(?i)([+-]|giảm|tăng|trừ|nhận|biến động)\s*([0-9][0-9.,]*)\s*(?:đ|vnd|₫)""")
+private val bankAmountRegex=Regex("""(?i)(?:([+-]|giảm|tăng|trừ|nhận|biến động|số tiền|thanh toán|giao dịch|đã chuyển|tiền vào|tiền ra|rút)\s*:?\s*)?([0-9][0-9.,]*)\s*(?:đ|vnd|₫)""")
+private val bankIncomeHintRegex=Regex("""(?i)(?:\+|nhận tiền|nhận được|tăng|tiền vào|hoàn tiền|được cộng|chuyển đến|đến từ|nạp tiền thành công)""")
+private val bankExpenseHintRegex=Regex("""(?i)(?:thanh toán|trừ|giảm|tiền ra|rút tiền|đã chuyển|chuyển tới|chuyển đến cho|mua hàng|gửi tới)""")
 
-fun parseBankNotification(pkg:String, text:String?, bigText:String?, keyHash:String, postTime:Long):JSONObject?{
+fun parseBankNotification(
+    pkg:String,
+    text:String?,
+    bigText:String?,
+    keyHash:String,
+    postTime:Long,
+    title:String?=null
+):JSONObject?{
     val name=banks[pkg]?:return null
-    val raw=listOfNotNull(bigText,text).firstOrNull{it.isNotBlank()}?.take(800)?:return null
+    val parts=listOfNotNull(title,bigText,text).map{it.trim()}.filter{it.isNotEmpty()}.distinct()
+    if(parts.isEmpty()) return null
+    val raw=parts.joinToString(" · ").take(900)
     if(otpGuardRegex.containsMatchIn(raw)) return null
-    val found=bankAmountRegex.find(raw)?:return null
+    val found=bankAmountRegex.findAll(raw).firstOrNull{m->
+        val num=parseAmount(m.groupValues[2])
+        num!=null && num>0L
+    }?:return null
     val amount=parseAmount(found.groupValues[2])?:return null
     val marker=found.groupValues[1].lowercase()
-    val income=marker in listOf("+","tăng","nhận")
+    val income=when{
+        marker in listOf("+","tăng","nhận","tiền vào") -> true
+        marker in listOf("-","giảm","trừ","tiền ra","rút","thanh toán","đã chuyển") -> false
+        bankIncomeHintRegex.containsMatchIn(raw) && !Regex("""(?i)thanh toán|đã trừ|rút tiền""").containsMatchIn(title.orEmpty()) -> true
+        bankExpenseHintRegex.containsMatchIn(raw) -> false
+        else -> false
+    }
+    val note=(title?.takeIf{it.isNotBlank()} ?: text?.takeIf{it.isNotBlank()} ?: name).take(80)
     return json(
         "account" to name,
         "value" to amount,
         "date" to today(),
         "kind" to if(income)"income" else "expense",
+        "note" to note,
         "postTime" to postTime,
         "key" to "$keyHash-$postTime"
     )
@@ -113,9 +135,10 @@ class BankListener:NotificationListenerService(){
     override fun onNotificationPosted(n:StatusBarNotification){
         if(!AppPrefs.isBankEnabled(applicationContext, n.packageName)) return
         val extras=n.notification.extras?:return
+        val title=extras.getCharSequence("android.title")?.toString()
         val text=extras.getCharSequence("android.text")?.toString()
         val bigText=extras.getCharSequence("android.bigText")?.toString()
-        val hint=parseBankNotification(n.packageName,text,bigText,n.key.hashCode().toString(),n.postTime)?:return
+        val hint=parseBankNotification(n.packageName,text,bigText,n.key.hashCode().toString(),n.postTime,title)?:return
         io.launch {
             runCatching {
                 val store=Store(applicationContext)

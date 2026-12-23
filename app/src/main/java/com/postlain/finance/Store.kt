@@ -34,7 +34,7 @@ class Store(context:Context) {
         val s=read()
         if(s.has("session")){
             val list=s.optJSONArray("hints").rows().filter {it.optString("key")!=remove}.toMutableList()
-            if(item!=null && s.optBoolean("listen") && list.none{it.optString("key")==item.optString("key")}) list.add(item)
+            if(item!=null && s.optBoolean("listen", true) && list.none{it.optString("key")==item.optString("key")}) list.add(item)
             save(s.put("hints",JSONArray(list.takeLast(30))))
         }
     }

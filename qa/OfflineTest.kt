@@ -30,8 +30,10 @@ class OfflineTest {
         check(banks.size>=14)
         check(parseBankNotification("com.VCB","Mã OTP của bạn là 123456 -100000 đ",null,"k1",1000L)==null)
         check(parseBankNotification("com.VCB","Biến động -500.000 đ",null,"k2",1000L)?.optLong("value")==500000L)
+        check(parseBankNotification("com.mservice.momotransfer","Số tiền 50.000 đ, kèm lời nhắn: \"NGO PHUC chuyen tien\".",null,"k3",2000L,"Nhận tiền chuyển khoản từ NGO PHUC").let{it?.optLong("value")==50000L && it.optString("kind")=="income"})
         check(parseSmartCapture("phở 45k hôm qua momo riêng").let{it.mode=="tx" && it.amount==45000L && it.scope=="personal" && it.wallet=="MoMo"})
         check(parseSmartCapture("uống nước 8h").let{it.mode=="life" && it.domain=="health" && it.time=="08:00"})
+        check(parseSmartCapture("tăng ca thứ 3").let{it.mode=="life" && it.domain=="career"})
     }
     @Test fun lostResponseAndRestart(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext

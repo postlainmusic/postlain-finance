@@ -399,7 +399,7 @@ class MainActivity : ComponentActivity() {
                         if (moneySection >= 0) {
                             Spacer(Modifier.height(4.dp))
                             GlassSegmentedBar(
-                                items = listOf("Tổng quan", "Sổ & Lịch", "Ví & Nợ", "Chia lương", "Công cụ"),
+                                items = listOf("Tổng quan", "Sổ", "Ví & Nợ", "Chia lương", "Công cụ"),
                                 selectedIndex = moneySection,
                                 onSelect = { idx ->
                                     controller.navigate(

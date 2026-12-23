@@ -38,6 +38,15 @@ data class ParsedCapture(
     val title: String
 )
 
+fun resolveWeekday(todayVn: LocalDate, targetDayOfWeek: java.time.DayOfWeek): LocalDate {
+    var d = todayVn
+    for (i in 1..7) {
+        val next = todayVn.plusDays(i.toLong())
+        if (next.dayOfWeek == targetDayOfWeek) { d = next; break }
+    }
+    return d
+}
+
 fun parseSmartCapture(raw: String): ParsedCapture {
     val clean = raw.trim()
     val lower = clean.lowercase()
@@ -47,7 +56,15 @@ fun parseSmartCapture(raw: String): ParsedCapture {
     val scope = if (isPrivate) "personal" else "shared"
     val date = when {
         lower.contains("hôm qua") -> todayVn.minusDays(1).toString()
+        lower.contains("ngày mốt") || Regex("""\bmốt\b""").containsMatchIn(lower) -> todayVn.plusDays(2).toString()
         lower.contains("ngày mai") || lower.contains("mai ") || lower.endsWith("mai") -> todayVn.plusDays(1).toString()
+        Regex("""(?:thứ\s*2|t2\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.MONDAY).toString()
+        Regex("""(?:thứ\s*3|t3\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.TUESDAY).toString()
+        Regex("""(?:thứ\s*4|t4\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.WEDNESDAY).toString()
+        Regex("""(?:thứ\s*5|t5\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.THURSDAY).toString()
+        Regex("""(?:thứ\s*6|t6\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.FRIDAY).toString()
+        Regex("""(?:thứ\s*7|t7\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.SATURDAY).toString()
+        Regex("""(?:chủ\s*nhật|cn\b)""").containsMatchIn(lower) -> resolveWeekday(todayVn, java.time.DayOfWeek.SUNDAY).toString()
         else -> todayVn.toString()
     }
     val timeMatch = Regex("""(\d{1,2})(?::(\d{2})|h(\d{2})?)""").find(lower)
@@ -66,13 +83,13 @@ fun parseSmartCapture(raw: String): ParsedCapture {
 
     val isLife = amount == null && clean.isNotBlank()
     val domain = when {
-        Regex("mua |chợ|siêu thị|sữa|tạp hóa").containsMatchIn(lower) -> "shopping"
-        Regex("khám|uống thuốc|uống nước|tập|gym|chạy|ngủ|bác sĩ|nha sĩ|răng").containsMatchIn(lower) -> "health"
-        Regex("họp|deadline|báo cáo|dự án|khách hàng|việc công ty|gửi mail").containsMatchIn(lower) -> "career"
-        Regex("rửa chén|giặt|lau nhà|dọn|rác|sửa|bảo trì").containsMatchIn(lower) -> "household"
-        Regex("hẹn|sinh nhật|kỷ niệm|du lịch|ăn tối cùng|phim").containsMatchIn(lower) -> "relationship"
-        Regex("mục tiêu|học|sách").containsMatchIn(lower) -> "goals"
-        Regex("giấy tờ|bảo hiểm|đăng kiểm|hợp đồng|cccd|hộ chiếu").containsMatchIn(lower) -> "vault"
+        Regex("""họp|deadline|báo cáo|dự án|khách hàng|việc công ty|gửi mail|email|tăng ca|ca làm|làm thêm|đi làm|công ty|văn phòng|trực\b|\bot\b|lịch làm|phỏng vấn|kpi|chấm công|slide|demo|review|task|sếp""").containsMatchIn(lower) -> "career"
+        Regex("""khám|uống thuốc|uống nước|tập|gym|chạy|ngủ|bác sĩ|nha sĩ|răng|tái khám|yoga|bơi|đi bộ|thuốc""").containsMatchIn(lower) -> "health"
+        Regex("""mua |chợ|siêu thị|sữa|tạp hóa|order|shopee|lazada|tiki|đặt hàng""").containsMatchIn(lower) -> "shopping"
+        Regex("""rửa chén|giặt|lau nhà|dọn|rác|sửa|bảo trì|điện|nước|internet|wifi|tiền nhà|nấu ăn|quét nhà|phơi đồ""").containsMatchIn(lower) -> "household"
+        Regex("""hẹn|sinh nhật|kỷ niệm|du lịch|ăn tối cùng|phim|tặng quà|đi chơi|cà phê cùng""").containsMatchIn(lower) -> "relationship"
+        Regex("""mục tiêu|học|sách|tiếng anh|ielts|khóa học|tiết kiệm""").containsMatchIn(lower) -> "goals"
+        Regex("""giấy tờ|bảo hiểm|đăng kiểm|hợp đồng|cccd|hộ chiếu|bằng lái|thuế|gia hạn""").containsMatchIn(lower) -> "vault"
         time.isNotEmpty() -> "time"
         else -> "household"
     }
