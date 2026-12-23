@@ -1,3 +1,14 @@
+# Mandatory POSTLAIN session bootstrap
+
+Before the project map below, every ChatGPT/Antigravity/Claude/Copilot coding session MUST read:
+1. `docs/POSTLAIN_AGENT_ARCHITECTURE.md`
+2. this `AGENTS.md`
+3. `docs/ARCHITECTURE.md` and exact component rules relevant to the task
+4. current affected source and recent relevant history
+5. `.agents/skills/postlain-governance/SKILL.md`, then only task-specific skills
+
+This gate is mandatory. Never implement from chat memory alone. Shared governance adds root-cause/no-patchwork, context efficiency, evidence discipline and progressive skill loading. Finance privacy, money, migration and release invariants below remain authoritative.
+
 # AGENTS.md — POSTLAIN Life (`postlain-finance`)
 
 Concise project map, invariants, and skill routing for coding agents. Keep this file dense and up to date.
