@@ -32,6 +32,7 @@ sealed interface AppRoute {
     data object Settings : AppRoute { override val legacyTab = 6 }
     data object Reminders : AppRoute { override val legacyTab = 32 }
     data object Trash : AppRoute { override val legacyTab = 33 }
+    data object Notifications : AppRoute { override val legacyTab = 34 }
 
     companion object {
         fun fromLegacyTab(tab: Int): AppRoute = when (tab) {
@@ -51,6 +52,7 @@ sealed interface AppRoute {
             25 -> Us
             32 -> Reminders
             33 -> Trash
+            34 -> Notifications
             else -> spaces.firstOrNull { it.tab == tab }?.let { LifeDomain(it.key) } ?: Today
         }
     }

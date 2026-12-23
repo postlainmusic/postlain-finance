@@ -103,23 +103,55 @@ fun SmartCaptureSheet(
     onClose: () -> Unit,
     onNavigate: (AppRoute) -> Unit,
     onEntry: (JSONObject) -> Unit,
-    onQuickSave: (JSONObject) -> Unit
+    onQuickSave: (JSONObject) -> Unit,
+    onBatchSave: (List<JSONObject>) -> Unit = { items -> items.forEach(onQuickSave) }
 ) {
     val p = LocalGlassPalette.current
     val haptic = LocalHapticFeedback.current
+    var modeTab by remember { mutableIntStateOf(0) } // 0: Ghi 1 câu, 1: Ghi nhiều dòng
     var input by remember { mutableStateOf("") }
+    var batchText by remember { mutableStateOf("") }
     val parsed = remember(input) { parseSmartCapture(input) }
     var scopeOverride by remember { mutableStateOf<String?>(null) }
     val effectiveScope = scopeOverride ?: parsed.scope
     var speechError by remember { mutableStateOf("") }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = it }
+        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
+            if (modeTab == 1) batchText = (batchText.trimEnd() + "\n" + it).trim() else input = it
+        }
     }
+
+    fun payloadFor(item: ParsedCapture, scope: String): JSONObject =
+        if (item.mode == "tx" && item.amount != null) {
+            json(
+                "op" to "put",
+                "scope" to scope,
+                "kind" to item.kind,
+                "value" to item.amount,
+                "category" to item.category,
+                "account" to item.wallet,
+                "date" to item.date,
+                "note" to item.title
+            )
+        } else {
+            json(
+                "op" to "record",
+                "kind" to "life",
+                "scope" to scope,
+                "domain" to item.domain,
+                "assignee" to if (scope == "personal") "private" else "both",
+                "name" to item.title,
+                "value" to 0L,
+                "due" to item.date,
+                "time" to item.time,
+                "remind" to true
+            )
+        }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
-        containerColor = p.canvas,
+        containerColor = p.surface1,
         contentColor = p.ink,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
@@ -128,13 +160,13 @@ fun SmartCaptureSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    AuraEyebrow("SMART CAPTURE")
-                    Text("Ghi nhanh thông minh", style = MaterialTheme.typography.headlineMedium, color = p.ink)
+                    AuraEyebrow("NHẬP LIỆU TOÀN DIỆN")
+                    Text("Ghi nhanh & Ghi nhiều", style = MaterialTheme.typography.headlineMedium, color = p.ink)
                 }
                 IconButton(onClick = {
                     runCatching {
@@ -145,129 +177,137 @@ fun SmartCaptureSheet(
                         )
                     }.onFailure { speechError = "Máy chưa hỗ trợ giọng nói" }
                 }) {
-                    Icon(Icons.Rounded.Mic, "Giọng nói", tint = p.emerald)
+                    DuotoneIcon(Icons.Rounded.Mic, p.accent, size = 36.dp, iconSize = 18.dp, radius = 11.dp)
                 }
                 IconButton(onClick = { onClose(); onEntry(json("scan" to true)) }) {
-                    Icon(Icons.Rounded.DocumentScanner, "Quét hóa đơn", tint = p.gold)
+                    DuotoneIcon(Icons.Rounded.DocumentScanner, p.gold, size = 36.dp, iconSize = 18.dp, radius = 11.dp)
                 }
             }
 
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it.take(120) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("VD: phở 45k momo riêng · họp thứ 6 14:00 · mua sữa") },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = p.emerald,
-                    unfocusedBorderColor = p.divider,
-                    focusedTextColor = p.ink,
-                    unfocusedTextColor = p.ink,
-                    focusedContainerColor = p.surface1,
-                    unfocusedContainerColor = p.surface1
-                )
+            GlassSegmentedBar(
+                items = listOf("Ghi 1 câu", "Ghi nhiều dòng", "Form đầy đủ"),
+                selectedIndex = modeTab,
+                onSelect = { idx ->
+                    if (idx == 2) {
+                        onClose()
+                        onEntry(json("kind" to "expense"))
+                    } else {
+                        modeTab = idx
+                    }
+                }
             )
 
-            if (speechError.isNotEmpty()) Text(speechError, color = p.coral, fontSize = 12.sp)
+            if (modeTab == 0) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.take(120) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("VD: phở 45k momo riêng · họp thứ 6 14:00 · mua sữa", fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = p.accent,
+                        unfocusedBorderColor = p.borderTopLeft,
+                        focusedTextColor = p.ink,
+                        unfocusedTextColor = p.ink,
+                        focusedContainerColor = p.surface2,
+                        unfocusedContainerColor = p.surface2
+                    )
+                )
 
-            // Live Chip Preview
-            if (input.isNotBlank()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    GlassPill(
-                        label = if (parsed.mode == "tx") "${if (parsed.kind == "income") "Thu" else if (parsed.kind == "transfer") "Chuyển" else "Chi"} · ${parsed.amount?.let(::cash) ?: ""}"
-                        else "Cuộc sống · ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: parsed.domain}",
-                        selected = true,
-                        onClick = {}
-                    )
-                    GlassPill(
-                        label = if (effectiveScope == "shared") "Chung" else "Riêng",
-                        selected = effectiveScope == "personal",
-                        accent = if (effectiveScope == "personal") p.gold else p.emerald,
-                        onClick = { scopeOverride = if (effectiveScope == "shared") "personal" else "shared" }
-                    )
-                    if (parsed.mode == "tx") {
-                        GlassPill(label = parsed.category, selected = false, onClick = {})
-                        GlassPill(label = parsed.wallet, selected = false, onClick = {})
-                    } else if (parsed.time.isNotEmpty()) {
-                        GlassPill(label = parsed.time, selected = false, onClick = {})
+                if (speechError.isNotEmpty()) Text(speechError, color = p.coral, fontSize = 12.sp)
+
+                if (input.isNotBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlassPill(
+                            label = if (parsed.mode == "tx") "${if (parsed.kind == "income") "Thu" else if (parsed.kind == "transfer") "Chuyển" else "Chi"} · ${parsed.amount?.let(::cash) ?: ""}"
+                            else "Cuộc sống · ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: parsed.domain}",
+                            selected = true,
+                            onClick = {}
+                        )
+                        GlassPill(
+                            label = if (effectiveScope == "shared") "Chung" else "Riêng",
+                            selected = effectiveScope == "personal",
+                            accent = if (effectiveScope == "personal") p.coral else p.accent,
+                            onClick = { scopeOverride = if (effectiveScope == "shared") "personal" else "shared" }
+                        )
+                        if (parsed.mode == "tx") {
+                            GlassPill(label = parsed.category, selected = false, onClick = {})
+                            GlassPill(label = parsed.wallet, selected = false, onClick = {})
+                        } else if (parsed.time.isNotEmpty()) {
+                            GlassPill(label = parsed.time, selected = false, onClick = {})
+                        }
+                        GlassPill(label = parsed.date.takeLast(5), selected = false, onClick = {})
                     }
-                    GlassPill(label = parsed.date.takeLast(5), selected = false, onClick = {})
-                }
 
-                Button(
-                    enabled = !busy,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.emerald, contentColor = p.onAccent),
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (parsed.mode == "tx" && parsed.amount != null) {
-                            onQuickSave(
-                                json(
-                                    "op" to "put",
-                                    "scope" to effectiveScope,
-                                    "kind" to parsed.kind,
-                                    "value" to parsed.amount,
-                                    "category" to parsed.category,
-                                    "account" to parsed.wallet,
-                                    "date" to parsed.date,
-                                    "note" to parsed.title
-                                )
-                            )
-                            onClose()
-                        } else {
-                            onQuickSave(
-                                json(
-                                    "op" to "record",
-                                    "kind" to "life",
-                                    "scope" to effectiveScope,
-                                    "domain" to parsed.domain,
-                                    "assignee" to if (effectiveScope == "personal") "private" else "both",
-                                    "name" to parsed.title,
-                                    "value" to 0L,
-                                    "due" to parsed.date,
-                                    "time" to parsed.time,
-                                    "remind" to true
-                                )
-                            )
+                    MetallicButton(
+                        text = if (parsed.mode == "tx" && parsed.amount != null) "Lưu nhanh · ${cash(parsed.amount)}"
+                        else "Thêm vào ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: "Cuộc sống"}",
+                        enabled = !busy,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onQuickSave(payloadFor(parsed, effectiveScope))
                             onClose()
                         }
-                    }
-                ) {
-                    Text(
-                        if (parsed.mode == "tx" && parsed.amount != null) "Lưu nhanh · ${cash(parsed.amount)}"
-                        else "Thêm vào ${spaces.firstOrNull { it.key == parsed.domain }?.title ?: "Cuộc sống"}",
-                        fontWeight = FontWeight.SemiBold
                     )
                 }
+            } else {
+                Text("Nhập mỗi dòng 1 khoản (VD: Ăn sáng 55k, Gửi xe 10k) để lưu hàng loạt:", fontSize = 12.sp, color = p.inkMuted)
+                OutlinedTextField(
+                    value = batchText,
+                    onValueChange = { batchText = it.take(600) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                    placeholder = { Text("Ăn sáng 55k\nGửi xe 10k\nCà phê 45k momo", fontSize = 13.sp) },
+                    maxLines = 6,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = p.accent,
+                        unfocusedBorderColor = p.borderTopLeft,
+                        focusedTextColor = p.ink,
+                        unfocusedTextColor = p.ink,
+                        focusedContainerColor = p.surface2,
+                        unfocusedContainerColor = p.surface2
+                    )
+                )
+                val parsedLines = remember(batchText) {
+                    batchText.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { parseSmartCapture(it) }
+                }
+                MetallicButton(
+                    text = if (parsedLines.isEmpty()) "Nhập ít nhất 1 dòng" else "Lưu ${parsedLines.size} khoản cùng lúc",
+                    enabled = !busy && parsedLines.isNotEmpty(),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onBatchSave(parsedLines.map { item -> payloadFor(item, item.scope) })
+                        onClose()
+                    }
+                )
             }
 
-            // 6 Quick Contextual Actions
+            // 6 Quick Contextual Actions with multi-color Duotone icons
             val actions = listOf(
-                Triple("Khoản chi", Icons.Rounded.NorthEast) { onClose(); onEntry(json("kind" to "expense")) },
-                Triple("Khoản thu", Icons.Rounded.SouthWest) { onClose(); onEntry(json("kind" to "income")) },
-                Triple("Chuyển ví", Icons.Rounded.SwapHoriz) { onClose(); onEntry(json("kind" to "transfer")) },
-                Triple("Lịch hẹn", Icons.Rounded.CalendarToday) { onClose(); onNavigate(AppRoute.LifeDomain("time")) },
-                Triple("Việc nhà", Icons.Rounded.CheckCircle) { onClose(); onNavigate(AppRoute.LifeDomain("household")) },
-                Triple("Sức khỏe", Icons.Rounded.FavoriteBorder) { onClose(); onNavigate(AppRoute.LifeDomain("health")) }
+                Triple("Khoản chi", Icons.Rounded.NorthEast, p.coral) to { onClose(); onEntry(json("kind" to "expense")) },
+                Triple("Khoản thu", Icons.Rounded.SouthWest, p.emerald) to { onClose(); onEntry(json("kind" to "income")) },
+                Triple("Chuyển ví", Icons.Rounded.SwapHoriz, p.accent) to { onClose(); onEntry(json("kind" to "transfer")) },
+                Triple("Lịch hẹn", Icons.Rounded.CalendarToday, p.cyan) to { onClose(); onNavigate(AppRoute.LifeDomain("time")) },
+                Triple("Việc nhà", Icons.Rounded.CheckCircle, p.gold) to { onClose(); onNavigate(AppRoute.LifeDomain("household")) },
+                Triple("Sức khỏe", Icons.Rounded.FavoriteBorder, p.emerald) to { onClose(); onNavigate(AppRoute.LifeDomain("health")) }
             )
             repeat(2) { r ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(3) { c ->
-                        val (label, icon, act) = actions[r * 3 + c]
+                        val (meta, act) = actions[r * 3 + c]
                         GlassCard(
                             modifier = Modifier.weight(1f),
                             radius = 18.dp,
                             onClick = act,
-                            contentPadding = PaddingValues(vertical = 14.dp, horizontal = 8.dp)
+                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)
                         ) {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(icon, label, tint = if (r == 0) p.emerald else p.gold, modifier = Modifier.size(22.dp))
-                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = p.ink, maxLines = 1)
+                                DuotoneIcon(meta.second, meta.third, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
+                                Text(meta.first, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1, softWrap = false)
                             }
                         }
                     }

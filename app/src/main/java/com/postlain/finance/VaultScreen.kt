@@ -5,7 +5,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -20,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -59,30 +57,7 @@ private fun rememberDeviceTilt(): Pair<Float, Float> {
 
 @Composable
 fun SplashVault() {
-    val p = LocalGlassPalette.current
-    val pulse by rememberInfiniteTransition(label = "splashPulse").animateFloat(
-        0.96f, 1.04f,
-        infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AmbientCausticBackdrop(accentBoost = 1.4f)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse }
-        ) {
-            Box(
-                Modifier.size(72.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(p.emerald.copy(alpha = 0.25f), p.gold.copy(alpha = 0.18f))))
-                    .border(1.dp, p.borderTopLeft, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("P", fontFamily = EditorialSerif, fontSize = 36.sp, fontWeight = FontWeight.Medium, color = p.ink)
-            }
-            Text("POSTLAIN LIFE", style = MaterialTheme.typography.labelSmall, letterSpacing = 3.sp, color = p.inkMuted)
-        }
-    }
+    MetallicTabLoader(title = "POSTLAIN Life")
 }
 
 @Composable
@@ -90,92 +65,157 @@ fun VaultLockScreen(
     loginName: String,
     busy: Boolean,
     errorMessage: String,
-    onUnlock: () -> Unit
+    onUnlock: () -> Unit,
+    onPasswordUnlock: (String) -> Unit
 ) {
     val p = LocalGlassPalette.current
+    val ctx = LocalContext.current
     val (tx, ty) = rememberDeviceTilt()
     val haptic = LocalHapticFeedback.current
+    var usePassword by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    val displayName = remember(loginName) {
+        if (loginName == "wife") AppPrefs.partnerB(ctx) else AppPrefs.partnerA(ctx)
+    }
+
     Box(Modifier.fillMaxSize()) {
         AmbientCausticBackdrop(tiltX = tx, tiltY = ty, accentBoost = 1.15f)
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Spacer(Modifier.height(12.dp))
-                Text("POSTLAIN LIFE", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.6.sp, color = p.inkMuted)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("POSTLAIN Life", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                GlassBadge("v${BuildConfig.VERSION_NAME}", color = p.accent)
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(
-                    Modifier.size(88.dp)
+                    Modifier
+                        .size(64.dp)
                         .graphicsLayer {
-                            translationX = tx * 8f
-                            translationY = ty * 6f
+                            translationX = tx * 6f
+                            translationY = ty * 5f
                         }
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                if (loginName == "wife") listOf(p.gold.copy(alpha = 0.30f), p.surface2)
-                                else listOf(p.emerald.copy(alpha = 0.30f), p.surface2)
-                            )
-                        )
-                        .border(1.dp, p.borderTopLeft, CircleShape),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(p.metallicBrush)
+                        .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        if (loginName == "wife") Icons.Rounded.Favorite else Icons.Rounded.Shield,
-                        null,
-                        tint = if (loginName == "wife") p.gold else p.emerald,
-                        modifier = Modifier.size(34.dp)
+                        Icons.Rounded.Face,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
                     )
                 }
-                Text(
-                    "Chào lại, ${role(loginName)}.",
-                    fontFamily = EditorialSerif,
-                    fontSize = 36.sp,
-                    lineHeight = 42.sp,
-                    color = p.ink,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    "Dùng vân tay, khuôn mặt hoặc mã khóa máy để mở không gian gia đình.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = p.inkMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-                if (errorMessage.isNotEmpty()) {
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        errorMessage,
-                        color = p.coral,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
+                        "Xin chào $displayName",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = p.ink
                     )
+                    Text(
+                        "Mở khóa bằng Khuôn mặt, Vân tay hoặc mật khẩu tài khoản gia đình.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.inkMuted
+                    )
+                }
+
+                if (usePassword) {
+                    GlassCard(radius = 22.dp, elevated = true) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Mật khẩu tài khoản") },
+                                singleLine = true,
+                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    if (password.isNotEmpty() && !busy) onPasswordUnlock(password)
+                                }),
+                                trailingIcon = {
+                                    TextButton(onClick = { showPassword = !showPassword }) {
+                                        Text(if (showPassword) "Ẩn" else "Hiện", color = p.accent, fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = TextFieldDefaults.colors(
+                                    unfocusedContainerColor = p.surface1,
+                                    focusedContainerColor = p.surface1,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    focusedIndicatorColor = p.accent,
+                                    unfocusedTextColor = p.ink,
+                                    focusedTextColor = p.ink
+                                )
+                            )
+                            MetallicButton(
+                                text = if (busy) "Đang xác thực…" else "Mở khóa bằng mật khẩu",
+                                enabled = !busy && password.isNotEmpty(),
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onPasswordUnlock(password)
+                                }
+                            )
+                            TextButton(
+                                onClick = { usePassword = false },
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Text("Quay lại Khuôn mặt / Vân tay", color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                } else {
+                    GlassCard(radius = 20.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            DuotoneIcon(Icons.Rounded.Fingerprint, p.accent, size = 46.dp, iconSize = 24.dp, radius = 14.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text("Sẵn sàng quét sinh trắc học", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink)
+                                Text("Hỗ trợ cả Khuôn mặt & Cảm biến vân tay", fontSize = 12.sp, color = p.inkMuted)
+                            }
+                        }
+                    }
+                }
+
+                if (errorMessage.isNotEmpty()) {
+                    Text(errorMessage, color = p.coral, style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onUnlock()
-                    },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.emerald, contentColor = p.onAccent),
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
-                ) {
-                    Icon(Icons.Rounded.Fingerprint, null, Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Mở khóa", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (!usePassword) {
+                    MetallicButton(
+                        text = "Mở bằng Khuôn mặt / Vân tay",
+                        enabled = !busy,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onUnlock()
+                        }
+                    )
+                    OutlinedButton(
+                        onClick = { usePassword = true },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, p.borderTopLeft),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text("Nhập mật khẩu tài khoản", color = p.ink, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Text(
-                    "Hai người · Một nhịp sống",
+                    "Mã hóa AES-GCM · Không gian riêng tư hai vợ chồng",
                     style = MaterialTheme.typography.labelSmall,
                     color = p.inkSubtle,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -190,26 +230,33 @@ fun LivingVaultLogin(
     onLogin: (String, String) -> Unit
 ) {
     val p = LocalGlassPalette.current
+    val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val (tx, ty) = rememberDeviceTilt()
-    var selected by remember { mutableStateOf(if (existing == "wife") "wife" else if (existing == "husband") "husband" else "") }
+    var selected by remember { mutableStateOf(if (existing == "wife") "wife" else if (existing == "husband") "husband" else "husband") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         AmbientCausticBackdrop(tiltX = tx, tiltY = ty, accentBoost = 1.25f)
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("POSTLAIN LIFE", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.6.sp, color = p.inkMuted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("POSTLAIN Life", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                GlassBadge("v${BuildConfig.VERSION_NAME}", color = p.accent)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Hai người.\nMột nhịp sống.",
-                    fontFamily = EditorialSerif,
-                    fontSize = 44.sp,
-                    lineHeight = 48.sp,
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, lineHeight = 42.sp),
                     color = p.ink
                 )
                 Text(
@@ -219,23 +266,17 @@ fun LivingVaultLogin(
                 )
             }
 
-            // Two Living Glass Partner Cards reacting to device tilt
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf("husband" to "Chồng", "wife" to "Vợ").forEach { (id, label) ->
+                listOf("husband" to AppPrefs.partnerA(ctx), "wife" to AppPrefs.partnerB(ctx)).forEach { (id, label) ->
                     val isSelected = selected == id
-                    val accent = if (id == "wife") p.gold else p.emerald
+                    val accent = if (id == "wife") p.coral else p.accent
                     val cardScale by animateFloatAsState(if (isSelected) 1.02f else 0.98f, spring(0.75f, 380f), label = "cardScale")
                     GlassCard(
                         modifier = Modifier
                             .weight(1f)
-                            .graphicsLayer {
-                                scaleX = cardScale
-                                scaleY = cardScale
-                                translationX = tx * (if (id == "husband") -5f else 5f)
-                                translationY = ty * 4f
-                            },
+                            .graphicsLayer { scaleX = cardScale; scaleY = cardScale },
                         elevated = isSelected,
-                        radius = 24.dp,
+                        radius = 22.dp,
                         accentGlow = if (isSelected) accent else null,
                         onClick = {
                             if (existing.isEmpty() || existing == id) {
@@ -243,111 +284,62 @@ fun LivingVaultLogin(
                                 selected = id
                             }
                         },
-                        contentPadding = PaddingValues(18.dp)
+                        contentPadding = PaddingValues(16.dp)
                     ) {
-                        Box(
-                            Modifier.size(44.dp).clip(CircleShape)
-                                .background(accent.copy(alpha = 0.18f))
-                                .border(0.75.dp, accent.copy(alpha = 0.5f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label.take(1), fontFamily = EditorialSerif, fontSize = 22.sp, color = accent)
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Text(label, style = MaterialTheme.typography.titleLarge, color = p.ink)
-                        Text(
-                            if (isSelected) "Đang chọn" else "Chạm để mở",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected) accent else p.inkMuted,
-                            fontSize = 12.sp
+                        DuotoneIcon(
+                            icon = if (id == "wife") Icons.Rounded.Favorite else Icons.Rounded.Shield,
+                            tint = accent,
+                            size = 42.dp,
+                            iconSize = 20.dp
                         )
+                        Spacer(Modifier.height(10.dp))
+                        Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = p.ink)
+                        Text(if (id == "husband") "Tài khoản 1" else "Tài khoản 2", fontSize = 11.5.sp, color = p.inkMuted)
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = selected.isNotEmpty(),
-                enter = fadeIn(tween(220)) + expandVertically(spring(0.8f, 320f)),
-                exit = fadeOut(tween(150)) + shrinkVertically()
-            ) {
-                GlassCard(elevated = true, radius = 26.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Đăng nhập · ${role(selected)}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = p.ink,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (existing.isEmpty()) {
-                            TextButton(onClick = { selected = if (selected == "husband") "wife" else "husband"; password = "" }) {
-                                Text("Đổi", color = p.emerald)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+            GlassCard(radius = 22.dp, elevated = true) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TextField(
                         value = password,
                         onValueChange = { password = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Mật khẩu") },
                         singleLine = true,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    if (showPassword) "Ẩn mật khẩu" else "Hiện mật khẩu",
-                                    tint = p.inkMuted
-                                )
-                            }
-                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
-                            if (!busy && password.isNotEmpty()) onLogin(selected, password)
+                            if (selected.isNotEmpty() && password.isNotEmpty() && !busy) onLogin(selected, password)
                         }),
+                        trailingIcon = {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(if (showPassword) "Ẩn" else "Hiện", color = p.accent, fontWeight = FontWeight.Bold)
+                            }
+                        },
                         shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = if (selected == "wife") p.gold else p.emerald,
-                            unfocusedBorderColor = p.divider,
-                            focusedTextColor = p.ink,
+                        colors = TextFieldDefaults.colors(
+                            unfocusedContainerColor = p.surface1,
+                            focusedContainerColor = p.surface1,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedIndicatorColor = p.accent,
                             unfocusedTextColor = p.ink,
-                            focusedContainerColor = p.canvas.copy(alpha = 0.35f),
-                            unfocusedContainerColor = p.canvas.copy(alpha = 0.2f)
+                            focusedTextColor = p.ink
                         )
                     )
                     if (errorMessage.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
                         Text(errorMessage, color = p.coral, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        enabled = !busy && password.isNotEmpty(),
-                        onClick = { onLogin(selected, password) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selected == "wife") p.gold else p.emerald,
-                            contentColor = p.onAccent
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = p.onAccent)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Đang mở khóa…")
-                        } else {
-                            Text("Đăng nhập", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    MetallicButton(
+                        text = if (busy) "Đang đăng nhập…" else "Vào không gian gia đình",
+                        enabled = !busy && selected.isNotEmpty() && password.isNotEmpty(),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLogin(selected, password)
                         }
-                    }
+                    )
                 }
             }
-
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Dữ liệu riêng của mỗi người luôn tách biệt tuyệt đối.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = p.inkSubtle,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
         }
     }
 }

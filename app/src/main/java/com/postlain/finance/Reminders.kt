@@ -117,7 +117,7 @@ class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
     val alerts=data?.optJSONArray("insights").rows().ifEmpty { data?.optJSONArray("advice").rows() }.filter{it.optInt("priority")>0}.take(6)
 
     Form{
-        AuraEyebrow("AMBIENT RELEVANCE")
+        AuraEyebrow("NHẮC NHỞ & GIỜ YÊN LẶNG")
         Heading("Nhắc nhở thông minh")
         GlassCard(elevated=true,radius=22.dp){
             Row(verticalAlignment=Alignment.CenterVertically){

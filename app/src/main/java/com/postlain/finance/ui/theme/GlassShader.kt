@@ -91,7 +91,7 @@ fun AmbientCausticBackdrop(
                 shader.setColorUniform("uBase", android.graphics.Color.argb(255, (palette.canvas.red * 255).toInt(), (palette.canvas.green * 255).toInt(), (palette.canvas.blue * 255).toInt()))
                 shader.setColorUniform("uGlowA", android.graphics.Color.argb(255, (palette.glowPrimary.red * 255).toInt(), (palette.glowPrimary.green * 255).toInt(), (palette.glowPrimary.blue * 255).toInt()))
                 shader.setColorUniform("uGlowB", android.graphics.Color.argb(255, (palette.glowSecondary.red * 255).toInt(), (palette.glowSecondary.green * 255).toInt(), (palette.glowSecondary.blue * 255).toInt()))
-                val acc = palette.emerald.copy(alpha = (if (palette.isDark) 0.55f else 0.25f) * accentBoost)
+                val acc = palette.accent.copy(alpha = (if (palette.isDark) 0.48f else 0.24f) * accentBoost)
                 shader.setColorUniform("uAccent", android.graphics.Color.argb((acc.alpha * 255).toInt(), (acc.red * 255).toInt(), (acc.green * 255).toInt(), (acc.blue * 255).toInt()))
                 drawRect(ShaderBrush(shader))
             }
@@ -120,9 +120,9 @@ fun AmbientCausticBackdrop(
         )
         drawRect(
             Brush.radialGradient(
-                colors = listOf(palette.emerald.copy(alpha = (if (palette.isDark) 0.09f else 0.06f) * accentBoost), Color.Transparent),
-                center = Offset(size.width * (0.50f + dx * 0.5f), size.height * (0.12f - dy * 0.4f)),
-                radius = size.maxDimension * 0.48f
+                colors = listOf(palette.accent.copy(alpha = (if (palette.isDark) 0.14f else 0.08f) * accentBoost), Color.Transparent),
+                center = Offset(size.width * (0.82f + dx * 0.4f), size.height * (0.08f - dy * 0.3f)),
+                radius = size.maxDimension * 0.52f
             )
         )
     }

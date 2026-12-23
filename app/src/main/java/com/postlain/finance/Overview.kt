@@ -27,67 +27,138 @@ import androidx.compose.material.icons.rounded.*
 import java.time.temporal.ChronoUnit
 import androidx.compose.ui.draw.clip
 
-@Composable fun Caption(s:String)=Text(s.uppercase(),letterSpacing=1.3.sp,fontWeight=FontWeight.Bold,fontSize=11.sp,color=pine.copy(alpha=.65f))
+@Composable fun Caption(s:String)=Text(s.uppercase(),letterSpacing=1.2.sp,fontWeight=FontWeight.Bold,fontSize=11.sp,color=com.postlain.finance.ui.theme.LocalGlassPalette.current.accent)
 @Composable fun Home(data:JSONObject,state:JSONObject,go:(Int)->Unit,entry:(JSONObject)->Unit,dismiss:(String)->Unit){
+    val pal = com.postlain.finance.ui.theme.LocalGlassPalette.current
     val r=data.latest()
     val ctx=LocalContext.current
     val p=ctx.getSharedPreferences("display",0)
     var hide by remember{mutableStateOf(p.getBoolean("hide",false))}
+    var whatIf by remember{mutableFloatStateOf(500_000f)}
     fun amount(n:Long)=if(hide)"••••" else cash(n)
     val hints=state.optJSONArray("hints").rows()
     val held=((r?.optLong("balance")?:0L)-(r?.optLong("free")?:0L)).coerceAtLeast(0)
     Form {
-        AuraEyebrow("Money")
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){Text("Tổng quan",style=MaterialTheme.typography.headlineLarge);Text(if(r==null)"Chưa chốt kỳ" else "Còn "+r.optInt("remaining")+" ngày trong kỳ",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}
-            IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn số tiền")}
-        }
-        Column(Modifier.fillMaxWidth().padding(vertical=12.dp)){
-            AuraEyebrow("Khả dụng sau dự trù")
-            Text(amount(r?.optLong("free")?:data.optLong("opening")),fontSize=42.sp,fontWeight=FontWeight.Medium,letterSpacing=(-1.5).sp)
-            if(r!=null)Text("Hôm nay có thể chi "+amount(r.optLong("safeToday")),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        com.postlain.finance.ui.theme.MetallicHeroCard(radius = 24.dp) {
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("Khả dụng sau dự trù",fontSize=12.sp,color=Color(0xCCFFFFFF))
+                    Text(amount(r?.optLong("free")?:data.optLong("opening")),fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.8).sp,color=Color.White)
+                }
+                IconButton(onClick={hide=!hide;p.edit().putBoolean("hide",hide).apply()}){
+                    Icon(if(hide)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,"Ẩn số tiền",tint=Color.White)
+                }
+            }
+            if(r!=null){
+                Spacer(Modifier.height(6.dp))
+                Text("Hôm nay có thể chi ${amount(r.optLong("safeToday"))} · Còn ${r.optInt("remaining")} ngày",fontSize=12.sp,color=Color(0xCCFFFFFF))
+            }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            listOf("Chi" to Icons.Rounded.NorthEast,"Thu" to Icons.Rounded.SouthWest,"Chuyển" to Icons.Rounded.SwapHoriz).forEachIndexed{i,(label,icon)->
-                Surface(onClick={entry(json("kind" to kinds[i]))},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.7f),modifier=Modifier.weight(1f)){
-                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(icon,label,Modifier.size(20.dp));Text(label,fontWeight=FontWeight.SemiBold)}
+            listOf(
+                Triple("Ghi chi", Icons.Rounded.NorthEast, pal.coral),
+                Triple("Ghi thu", Icons.Rounded.SouthWest, pal.emerald),
+                Triple("Chuyển ví", Icons.Rounded.SwapHoriz, pal.accent)
+            ).forEachIndexed{i,(label,icon,tint)->
+                com.postlain.finance.ui.theme.GlassCard(
+                    modifier=Modifier.weight(1f),
+                    radius=18.dp,
+                    onClick={entry(json("kind" to kinds[i]))},
+                    contentPadding=PaddingValues(12.dp)
+                ){
+                    com.postlain.finance.ui.theme.DuotoneIcon(icon, tint, size=36.dp, iconSize=18.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(label,fontWeight=FontWeight.Bold,fontSize=13.sp,color=pal.ink)
                 }
             }
         }
         if(r!=null&&!hide){
-            AuraSection("Dòng tiền","Báo cáo"){go(7)}
-            Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)){
-                listOf(r.optLong("free") to MaterialTheme.colorScheme.primary,held to MaterialTheme.colorScheme.secondary,r.optLong("spent") to MaterialTheme.colorScheme.error.copy(alpha=.7f)).forEach{(n,color)->if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))}
+            com.postlain.finance.ui.theme.GlassCard(radius=20.dp){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("Dòng tiền kỳ này",Modifier.weight(1f),fontWeight=FontWeight.Bold,color=pal.ink)
+                    TextButton(onClick={go(7)},contentPadding=PaddingValues(0.dp)){Text("Báo cáo ›",color=pal.accent,fontWeight=FontWeight.Bold)}
+                }
+                Row(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)){
+                    listOf(r.optLong("free") to pal.accent, held to pal.accent2, r.optLong("spent") to pal.coral).forEach{(n,color)->if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))}
+                }
+                Spacer(Modifier.height(10.dp))
+                Line("Đã dành riêng",amount(held));Line("Đã chi",amount(r.optLong("spent")))
             }
-            Line("Đã dành riêng",amount(held));Line("Đã chi",amount(r.optLong("spent")))
+            // Interactive What-If purchase simulator
+            val freeAfter = r.optLong("free") - whatIf.toLong()
+            com.postlain.finance.ui.theme.GlassCard(radius=20.dp){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("Nếu mua ngay món này",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=13.5.sp,color=pal.ink)
+                    Text(cash(whatIf.toLong()),fontWeight=FontWeight.Bold,color=if(freeAfter>=0)pal.emerald else pal.coral)
+                }
+                Slider(
+                    value=whatIf,
+                    onValueChange={whatIf=it},
+                    valueRange=0f..5_000_000f,
+                    steps=49,
+                    colors=SliderDefaults.colors(thumbColor=pal.accent,activeTrackColor=pal.accent)
+                )
+                Text(
+                    if(freeAfter>=0) "✓ An toàn: khả dụng sau khi mua vẫn còn ${cash(freeAfter)}"
+                    else "⚠ Vượt khả dụng ${cash(-freeAfter)} — nên đợi kỳ lương tới",
+                    fontSize=12.sp,
+                    fontWeight=FontWeight.SemiBold,
+                    color=if(freeAfter>=0)pal.emerald else pal.coral
+                )
+            }
         }
         if(data.optString("stage")!="ACTIVE" || r?.optInt("remaining")==0){
-            Surface(onClick={go(3)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth()){
-                Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(if(data.getJSONObject("pending").length()==2)"Phân bổ đang chờ duyệt" else "Bắt đầu kỳ lương mới",fontWeight=FontWeight.SemiBold);Text("Giữ kế hoạch và tiền thực tế cùng một nhịp.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)};Icon(Icons.Rounded.ChevronRight,null)}
+            com.postlain.finance.ui.theme.GlassCard(radius=18.dp,accentGlow=pal.accent,onClick={go(3)}){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(if(data.getJSONObject("pending").length()==2)"Phân bổ đang chờ duyệt" else "Bắt đầu kỳ lương mới",fontWeight=FontWeight.Bold,color=pal.ink)
+                        Text("Giữ kế hoạch và tiền thực tế cùng một nhịp.",fontSize=12.5.sp,color=pal.inkMuted)
+                    }
+                    Icon(Icons.Rounded.ChevronRight,null,tint=pal.inkSubtle)
+                }
             }
         }
-        val advice=data.optJSONArray("advice").rows().firstOrNull{it.optInt("priority")>0}
-        if(advice!=null){AuraSection("Đáng chú ý");Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){Text(advice.optString("title"),style=MaterialTheme.typography.titleLarge);if(!hide)Text(advice.optString("detail"),color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-        if(hints.isNotEmpty()){AuraSection("Chờ đối chiếu");hints.asReversed().take(3).forEach{a->Row(verticalAlignment=Alignment.CenterVertically){Text(a.optString("account")+" · "+a.money("value"),Modifier.weight(1f));TextButton(onClick={entry(a)}){Text("Xem")};TextButton(onClick={dismiss(a.optString("key"))}){Text("Bỏ")}}}}
-        AuraSection("Gần đây","Tất cả"){go(1)}
+        if(hints.isNotEmpty()){
+            AuraSection("Biến động ngân hàng","Tất cả"){go(34)}
+            com.postlain.finance.ui.theme.GlassCard(radius=20.dp){
+                hints.asReversed().take(3).forEach{a->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(a.optString("account")+" · "+a.money("value"),Modifier.weight(1f),color=pal.ink,fontWeight=FontWeight.SemiBold)
+                        TextButton(onClick={entry(a)}){Text("Duyệt",color=pal.accent,fontWeight=FontWeight.Bold)}
+                        TextButton(onClick={dismiss(a.optString("key"))}){Text("Bỏ",color=pal.inkMuted)}
+                    }
+                }
+            }
+        }
+        AuraSection("Giao dịch gần đây","Sổ & Lịch"){go(1)}
         val rows=lanes.indices.flatMap{l->data.list(l,"rows").map{l to it}}.reversed().sortedByDescending{it.second.optString("date")}
-        if(rows.isEmpty())AuraEmpty("Chưa có giao dịch","Chạm nút Tạo để ghi khoản đầu tiên.")
-        rows.take(6).forEach{(l,t)->Movement(t,l){go(1)}}
-        Text("Dữ liệu đến "+data.optString("today")+" · "+role(data.getString("by")),fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(rows.isEmpty())AuraEmpty("Chưa có giao dịch","Chạm nút (+) bên dưới để ghi khoản đầu tiên.")
+        else com.postlain.finance.ui.theme.GlassCard(radius=20.dp,contentPadding=PaddingValues(horizontal=14.dp,vertical=6.dp)){
+            rows.take(6).forEachIndexed{idx,(l,t)->
+                Movement(t,l){go(1)}
+                if(idx < rows.take(6).lastIndex) HorizontalDivider(color=pal.divider)
+            }
+        }
+        Text("Dữ liệu đến "+data.optString("today")+" · "+role(data.getString("by")),fontSize=11.sp,color=pal.inkSubtle)
     }
 }
 @Composable fun Movement(t:JSONObject,l:Int,click:()->Unit){
+    val pal = com.postlain.finance.ui.theme.LocalGlassPalette.current
     val kind=t.optString("kind")
+    val tint = when(kind){"income"->pal.emerald;"transfer"->pal.accent;else->pal.coral}
     Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-        Icon(when(kind){"income"->Icons.Rounded.SouthWest;"transfer"->Icons.Rounded.SwapHoriz;else->Icons.Rounded.NorthEast},null,Modifier.size(38.dp).background(MaterialTheme.colorScheme.secondaryContainer,CircleShape).padding(9.dp),tint=MaterialTheme.colorScheme.primary)
+        com.postlain.finance.ui.theme.DuotoneIcon(
+            icon=when(kind){"income"->Icons.Rounded.SouthWest;"transfer"->Icons.Rounded.SwapHoriz;else->Icons.Rounded.NorthEast},
+            tint=tint, size=38.dp, iconSize=18.dp, radius=12.dp
+        )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)){
-            Text(t.optString("category"),fontWeight=FontWeight.SemiBold)
-            Text(t.optString("date").takeLast(5)+" · "+(if(l==0)"Chung" else "Riêng")+" · "+t.optString("account")+
-                (if(kind=="transfer")" → "+t.optString("to") else ""),fontSize=12.sp,color=pine.copy(alpha=.66f))
-            if(t.optString("note").isNotBlank())Text(t.optString("note"),fontSize=13.sp)
+            Text(t.optString("category"),fontWeight=FontWeight.Bold,color=pal.ink)
+            Text(t.optString("date").takeLast(5)+" · "+(if(l==0)"Quỹ chung" else "Riêng")+" · "+t.optString("account")+
+                (if(kind=="transfer")" → "+t.optString("to") else ""),fontSize=12.sp,color=pal.inkMuted)
+            if(t.optString("note").isNotBlank())Text(t.optString("note"),fontSize=12.5.sp,color=pal.inkMuted)
         }
-        Text((when(kind){"income"->"+";"expense"->"−";else->"↔ "})+t.money("value"),color=if(kind=="income")MaterialTheme.colorScheme.primary else pine,fontWeight=FontWeight.Bold)
+        Text((when(kind){"income"->"+";"expense"->"−";else->"↔ "})+t.money("value"),color=if(kind=="income")pal.emerald else pal.ink,fontWeight=FontWeight.Bold)
     }
 }
 @Composable fun Ledger(data:JSONObject,queue:List<JSONObject>,busy:Boolean,send:(JSONObject)->Unit,entry:(JSONObject)->Unit){

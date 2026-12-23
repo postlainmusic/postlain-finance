@@ -2,10 +2,11 @@ package com.postlain.finance
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -13,25 +14,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.postlain.finance.ui.theme.*
 
 private val AuraLight = lightColorScheme(
-    primary = PorcelainGlass.emerald,
+    primary = PorcelainGlass.accent,
     onPrimary = PorcelainGlass.onAccent,
-    primaryContainer = PorcelainGlass.emeraldSoft,
+    primaryContainer = PorcelainGlass.accentSoft,
     onPrimaryContainer = PorcelainGlass.ink,
-    secondary = PorcelainGlass.gold,
+    secondary = PorcelainGlass.accent2,
     secondaryContainer = PorcelainGlass.goldSoft,
     background = PorcelainGlass.canvas,
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFEAE8E2),
+    surface = PorcelainGlass.surface1,
+    surfaceVariant = PorcelainGlass.surface2,
     onBackground = PorcelainGlass.ink,
     onSurface = PorcelainGlass.ink,
     onSurfaceVariant = PorcelainGlass.inkMuted,
@@ -40,15 +44,15 @@ private val AuraLight = lightColorScheme(
 )
 
 private val AuraDark = darkColorScheme(
-    primary = ObsidianGlass.emerald,
+    primary = ObsidianGlass.accent,
     onPrimary = ObsidianGlass.onAccent,
-    primaryContainer = ObsidianGlass.emeraldSoft,
+    primaryContainer = ObsidianGlass.accentSoft,
     onPrimaryContainer = ObsidianGlass.ink,
-    secondary = ObsidianGlass.gold,
+    secondary = ObsidianGlass.accent2,
     secondaryContainer = ObsidianGlass.goldSoft,
     background = ObsidianGlass.canvas,
-    surface = Color(0xFF13171C),
-    surfaceVariant = Color(0xFF1C2229),
+    surface = ObsidianGlass.surface1,
+    surfaceVariant = ObsidianGlass.surface2,
     onBackground = ObsidianGlass.ink,
     onSurface = ObsidianGlass.ink,
     onSurfaceVariant = ObsidianGlass.inkMuted,
@@ -68,14 +72,15 @@ fun AuraTheme(dark: Boolean, amoled: Boolean = false, content: @Composable () ->
     val colors = if (amoled && dark) {
         AuraDark.copy(
             background = AmoledGlass.canvas,
-            surface = Color(0xFF0A0D10),
-            surfaceVariant = Color(0xFF14191F)
+            surface = AmoledGlass.surface1,
+            surfaceVariant = AmoledGlass.surface2
         )
     } else if (dark) AuraDark else AuraLight
 
     CompositionLocalProvider(
         LocalGlassPalette provides palette,
-        LocalGlassTier provides tier
+        LocalGlassTier provides tier,
+        LocalContentColor provides palette.ink
     ) {
         MaterialTheme(colorScheme = colors, typography = PostlainTypography, content = content)
     }
@@ -83,42 +88,84 @@ fun AuraTheme(dark: Boolean, amoled: Boolean = false, content: @Composable () ->
 
 data class AuraDestination(val label: String, val icon: ImageVector, val tab: Int)
 
+/**
+ * Floating Personalized Google-Metallic Bottom Dock with centered gradient '+' FAB.
+ */
 @Composable
 fun AuraBottomBar(items: List<AuraDestination>, selectedTab: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val palette = LocalGlassPalette.current
-    Surface(tonalElevation = 0.dp, shadowElevation = 10.dp, color = palette.surface1) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val p = LocalGlassPalette.current
+    val dockShape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = dockShape,
+            color = p.surface1.copy(alpha = if (p.isDark) 0.94f else 0.96f),
+            border = BorderStroke(1.dp, p.borderTopLeft.copy(alpha = 0.75f)),
+            shadowElevation = 14.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items.forEachIndexed { i, item ->
-                if (i == 2) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        val scale by animateFloatAsState(if (selectedTab == 2) 1.04f else 1f, label = "createScale")
-                        Surface(
-                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onCreate() },
-                            shape = CircleShape,
-                            color = palette.emerald,
-                            contentColor = palette.onAccent,
-                            modifier = Modifier.size(48.dp).scale(scale)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Tạo", Modifier.size(23.dp)) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                items.forEachIndexed { i, item ->
+                    if (i == 2) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            val scale by animateFloatAsState(if (selectedTab == 2) 1.05f else 1f, label = "fabScale")
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .scale(scale)
+                                    .clip(RoundedCornerShape(17.dp))
+                                    .background(p.metallicBrush)
+                                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(17.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onCreate()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Add, "Ghi nhanh", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
                         }
-                    }
-                } else {
-                    val selected = selectedTab == item.tab
-                    val tint by animateColorAsState(if (selected) palette.ink else palette.inkMuted, label = "navTint")
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelect(item.tab)
-                        }.padding(top = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(item.icon, item.label, tint = tint, modifier = Modifier.size(22.dp))
-                        Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
-                        Box(Modifier.width(if (selected) 16.dp else 0.dp).height(2.dp).background(palette.emerald, RoundedCornerShape(1.dp)))
+                    } else {
+                        val selected = selectedTab == item.tab
+                        val tint by animateColorAsState(if (selected) p.accent else p.inkSubtle, label = "navTint")
+                        val pillBg by animateColorAsState(if (selected) p.accentSoft else Color.Transparent, label = "navPill")
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(pillBg)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(item.tab)
+                                }
+                                .padding(vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(item.icon, item.label, tint = tint, modifier = Modifier.size(21.dp))
+                            Text(
+                                item.label,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = tint,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -130,14 +177,14 @@ fun AuraBottomBar(items: List<AuraDestination>, selectedTab: Int, onSelect: (Int
 fun AuraEyebrow(text: String) = Text(
     text.uppercase(),
     style = MaterialTheme.typography.labelSmall,
-    color = LocalGlassPalette.current.inkMuted
+    color = LocalGlassPalette.current.accent
 )
 
 @Composable
 fun AuraSection(title: String, action: String = "", onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = LocalGlassPalette.current.ink)
-        if (action.isNotEmpty()) TextButton(onClick = onAction) { Text(action, color = LocalGlassPalette.current.emerald) }
+        if (action.isNotEmpty()) TextButton(onClick = onAction) { Text(action, color = LocalGlassPalette.current.accent, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -150,7 +197,7 @@ fun AuraEmpty(title: String, detail: String, action: String = "", onAction: () -
         if (action.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
-                Text(action, color = LocalGlassPalette.current.emerald)
+                Text(action, color = LocalGlassPalette.current.accent, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -158,14 +205,5 @@ fun AuraEmpty(title: String, detail: String, action: String = "", onAction: () -
 
 @Composable
 fun AuraLoading() {
-    Box(Modifier.fillMaxSize()) {
-        AmbientCausticBackdrop()
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AuraEyebrow("POSTLAIN LIFE")
-            Text("Đang mở không gian của hai bạn…", style = MaterialTheme.typography.headlineLarge, color = LocalGlassPalette.current.ink)
-            repeat(3) { i ->
-                GlassCard(Modifier.fillMaxWidth().height(if (i == 0) 132.dp else 72.dp), radius = 22.dp) {}
-            }
-        }
-    }
+    MetallicTabLoader(title = "Đang mở POSTLAIN Life…")
 }

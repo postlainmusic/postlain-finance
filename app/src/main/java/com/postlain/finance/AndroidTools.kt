@@ -93,10 +93,25 @@ fun detectTransferPair(hints:List<JSONObject>, candidate:JSONObject):JSONObject?
     }
 }
 
+object AppPrefs {
+    private const val PREF = "postlain_prefs"
+    fun partnerA(ctx: Context): String = ctx.getSharedPreferences(PREF, 0).getString("partner_a", "Anh")?.ifBlank { "Anh" } ?: "Anh"
+    fun partnerB(ctx: Context): String = ctx.getSharedPreferences(PREF, 0).getString("partner_b", "Em")?.ifBlank { "Em" } ?: "Em"
+    fun setPartnerA(ctx: Context, name: String) = ctx.getSharedPreferences(PREF, 0).edit().putString("partner_a", name.trim().ifBlank { "Anh" }).apply()
+    fun setPartnerB(ctx: Context, name: String) = ctx.getSharedPreferences(PREF, 0).edit().putString("partner_b", name.trim().ifBlank { "Em" }).apply()
+    fun isBankEnabled(ctx: Context, pkg: String): Boolean = !ctx.getSharedPreferences(PREF, 0).getBoolean("bank_off_$pkg", false)
+    fun setBankEnabled(ctx: Context, pkg: String, enabled: Boolean) = ctx.getSharedPreferences(PREF, 0).edit().putBoolean("bank_off_$pkg", !enabled).apply()
+    fun autoLockMinutes(ctx: Context): Int = ctx.getSharedPreferences(PREF, 0).getInt("auto_lock_min", 5)
+    fun setAutoLockMinutes(ctx: Context, mins: Int) = ctx.getSharedPreferences(PREF, 0).edit().putInt("auto_lock_min", mins).apply()
+    fun bioEnabled(ctx: Context): Boolean = ctx.getSharedPreferences(PREF, 0).getBoolean("bio_enabled", true)
+    fun setBioEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(PREF, 0).edit().putBoolean("bio_enabled", on).apply()
+}
+
 class BankListener:NotificationListenerService(){
     private val io=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     override fun onDestroy(){ io.cancel();super.onDestroy() }
     override fun onNotificationPosted(n:StatusBarNotification){
+        if(!AppPrefs.isBankEnabled(applicationContext, n.packageName)) return
         val extras=n.notification.extras?:return
         val text=extras.getCharSequence("android.text")?.toString()
         val bigText=extras.getCharSequence("android.bigText")?.toString()

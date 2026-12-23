@@ -2,70 +2,79 @@ package com.postlain.finance.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.postlain.finance.R
 
 /**
- * Editorial + Tabular Typography tuned for Vietnamese diacritics.
- * Uses clean system Sans-Serif with Tabular Numbers ("tnum") for financial figures
- * and Serif accent reserved for greetings, Vault monogram, and couple highlights.
+ * Bundled Be Vietnam Pro geometric sans family for razor-sharp Vietnamese diacritics
+ * and tabular numeric alignment across every device.
  */
-val EditorialSerif: FontFamily = FontFamily.Serif
-val UiSans: FontFamily = FontFamily.SansSerif
+val BeVietnamPro: FontFamily = FontFamily(
+    Font(R.font.be_vietnam_pro_regular, FontWeight.Normal),
+    Font(R.font.be_vietnam_pro_medium, FontWeight.Medium),
+    Font(R.font.be_vietnam_pro_semibold, FontWeight.SemiBold),
+    Font(R.font.be_vietnam_pro_bold, FontWeight.Bold)
+)
+
+// Keep legacy symbol names mapped cleanly to BeVietnamPro so zero mixed Serif/Sans appears.
+val EditorialSerif: FontFamily = BeVietnamPro
+val UiSans: FontFamily = BeVietnamPro
 
 val PostlainTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 38.sp,
-        lineHeight = 44.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.2).sp,
+        fontFamily = BeVietnamPro,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.6).sp
+        fontFamily = BeVietnamPro,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp
+        fontFamily = BeVietnamPro,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.SemiBold
+        fontFamily = BeVietnamPro,
+        fontSize = 16.5.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Bold
     ),
     bodyLarge = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontFamily = BeVietnamPro,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.Normal
     ),
     bodyMedium = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 13.5.sp,
+        fontFamily = BeVietnamPro,
+        fontSize = 13.sp,
         lineHeight = 19.sp,
         fontWeight = FontWeight.Normal
     ),
     labelLarge = TextStyle(
-        fontFamily = UiSans,
-        fontSize = 13.5.sp,
+        fontFamily = BeVietnamPro,
+        fontSize = 13.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelSmall = TextStyle(
-        fontFamily = UiSans,
+        fontFamily = BeVietnamPro,
         fontSize = 10.5.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.85.sp
+        letterSpacing = 0.4.sp
     )
 )
