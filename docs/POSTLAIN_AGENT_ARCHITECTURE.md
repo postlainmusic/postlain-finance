@@ -107,3 +107,24 @@ Before finalizing, answer internally:
 - Are docs/rules consistent?
 - Is any blocker genuinely external?
 If further authorized work can resolve an unmet criterion, continue instead of reporting a partial result as complete.
+
+
+## Compact mandatory working protocol
+Apply this to every non-trivial task. This is the short operational form of the rules above.
+
+**INTENT → READ → DISCOVER → CONTRACT → DESIGN(if UI) → BUILD → VERIFY → REVIEW → ACCEPT → LEARN**
+
+1. **INTENT** — Understand the owner's desired outcome and quality bar. The owner should state intent/taste/business meaning, not micromanage implementation.
+2. **READ** — Complete the mandatory repository bootstrap. Never code from chat memory.
+3. **DISCOVER** — Inspect current source, ownership, data/state flow, constraints, relevant history and references. Do not code yet. Ask the owner only for meaning/taste/business/irreversible decisions that cannot be derived.
+4. **CONTRACT** — Internally define outcome, scope/non-goals, owning architecture, invariants, acceptance evidence and forbidden changes before implementation.
+5. **DESIGN** — For user-facing work, agree through visible artifacts/prototypes/renders when practical, not vague promises. Establish IA/composition/states/interaction/motion/mobile/reduced-motion before polishing code. Public copy follows owner-approval rules.
+6. **BUILD** — Implement the smallest coherent end-to-end solution. Reuse owners; fix root causes; no patch soup, duplicate truth, fake placeholders or permanent temporary bypasses.
+7. **VERIFY** — Use real evidence: build/lint/tests/architecture checks/performance/accessibility/screenshots/device/live checks according to risk. CI green alone is not product completion.
+8. **REVIEW** — Review independently from the builder mindset. For visual work, explicitly critique taste/composition/interaction, not only code correctness. Diagnose whether failure is intent, architecture, composition, interaction, art direction or execution before changing anything.
+9. **ACCEPT** — DONE means the approved outcome is actually met. Keep implemented/built/tested/verified/device-validated/deployed/owner-accepted distinct.
+10. **LEARN** — Durable owner feedback becomes repo knowledge/rules/tests so another agent does not repeat the same mistake.
+
+Efficiency rule: use the smallest high-signal context, search/index before full reads, batch independent work, load only relevant skills, avoid repeated explanations, and optimize **accepted outcome per owner attention**, not code volume.
+
+If the owner says a result is wrong, do not immediately patch the visible symptom. Classify the failed layer, find the root cause, repair the model, rerun acceptance, and only then continue.
