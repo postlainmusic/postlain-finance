@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         store = Store(this)
+        Reminders.ensureChannel(this)
         Reminders.schedule(this)
         runTask { }
         route(intent)
@@ -640,6 +641,18 @@ class MainActivity : ComponentActivity() {
                 contentPadding = PaddingValues(0.dp)
             ) {
                 Text("Cấp quyền đọc thông báo ngân hàng trên Android ›", color = p.accent, fontWeight = FontWeight.Bold)
+            }
+            TextButton(
+                onClick = {
+                    ctx.startActivity(
+                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = android.net.Uri.parse("package:${ctx.packageName}")
+                        }
+                    )
+                },
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text("Mở Thông tin ứng dụng (bật Cho phép cài đặt bị hạn chế) ›", color = p.inkMuted, fontSize = 12.5.sp)
             }
         }
 

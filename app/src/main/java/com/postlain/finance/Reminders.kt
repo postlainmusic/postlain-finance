@@ -188,10 +188,41 @@ class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
             }
         }
 
-        OutlinedButton(onClick={WorkManager.getInstance(ctx).enqueueUniqueWork("life-check",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<ReminderWorker>().build())},modifier=Modifier.fillMaxWidth()){
-            Icon(Icons.Rounded.NotificationsActive,null,Modifier.size(18.dp))
+        var testStatus by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { Reminders.ensureChannel(ctx) }
+        OutlinedButton(
+            onClick = {
+                if (!Reminders.allowed(ctx) && Build.VERSION.SDK_INT >= 33) {
+                    request.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    testStatus = Reminders.testNow(ctx)
+                    WorkManager.getInstance(ctx).enqueueUniqueWork(
+                        "life-check",
+                        ExistingWorkPolicy.REPLACE,
+                        OneTimeWorkRequestBuilder<ReminderWorker>().build()
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Kiểm tra nhắc nhở ngay")
+            Text("Gửi thông báo thử ngay")
+        }
+        if (testStatus.isNotEmpty()) {
+            Text(testStatus, fontSize = 12.5.sp, color = if (testStatus.startsWith("Đã gửi")) p.emerald else p.coral)
+        }
+        TextButton(
+            onClick = {
+                ctx.startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:${ctx.packageName}")
+                    }
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mở Thông tin ứng dụng (Cấp quyền / Cài đặt hạn chế)", color = p.accent, fontSize = 12.5.sp)
         }
     }
 }
